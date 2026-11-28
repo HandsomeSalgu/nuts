@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!--
+  실물 팔 조종용 로봇 모델: robot_description 전체 모델 + 실물 팔 ros2_control.
+  teleop_real.launch.py 가 쓴다. hardware 인자로 하드웨어 플러그인을 바꾼다 (기본 mock).
+  실물(so101_hardware/SO101SystemHardware, -172)은 read_only, port, calibration_file 도 받는다.
+  시뮬 모델과 다른 점: wrist_roll 범위가 ±20바퀴 (spindle_turns, 아래).
+-->
+<robot name="mobile_manipulator" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="initial_positions_file" default="$(find robot_moveit_config)/config/initial_positions.yaml" />
+  <xacro:arg name="hardware" default="mock_components/GenericSystem" />
+  <xacro:arg name="read_only" default="true" />
+  <xacro:arg name="port" default="/dev/servo_bus" />
+  <xacro:arg name="calibration_file" default="" />
+  <!-- 5번(렌치)은 실물에서 끝없이 도는 주축이라 범위를 ±20바퀴(±125.7 rad)로 넓힌다
+       (robot.urdf.xacro 인자, 같은 이름의 인자는 먼저 정한 값이 쓰인다).
+       ⚠️ 가정값: 작업 한 번의 바퀴 수(M5 피치 0.8 mm × 너트 이동 거리) × 다시 켜기 전까지의 작업 수를 덮게 잡았다.
+       HW·시나리오에서 너트 이동 거리를 받으면 다시 정한다. 넘으면 렌치는 끝에서 멈춘다 (거꾸로 돌지 않음) -->
+  <xacro:arg name="spindle_turns" default="20" />
+
+  <xacro:include filename="$(find robot_description)/urdf/robot.urdf.xacro" />
+  <xacro:include filename="$(find robot_moveit_config)/config/so101_real.ros2_control.xacro" />
+
+  <xacro:so101_real_ros2_control
+      name="So101Arm" initial_positions_file="$(arg initial_positions_file)" plugin="$(arg hardware)"
+      read_only="$(arg read_only)" port="$(arg port)" calibration_file="$(arg calibration_file)" />
+</robot>

@@ -1,0 +1,64 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.1.1'
+	id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.a201'
+version = '0.0.1-SNAPSHOT'
+description = 'A201 task management server'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-flyway'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	// 관제 실시간 연결 /ws/control (2026-10-23 결정 6번). STOMP 없이 일반 WebSocket 만 쓴다
+	implementation 'org.springframework.boot:spring-boot-starter-websocket'
+	// 운영자 로그인. 세션 쿠키 + Spring Security 는 2026-10-23 결정(A-1),
+	// GitLab OAuth 로그인은 A-20 안 (2026-11-03 사용자 확인)
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
+	implementation 'org.flywaydb:flyway-database-postgresql'
+	// API 문서 화면 /swagger-ui/index.html. SWAGGER_ENABLED=true 인 환경(dev)에서만 켠다
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1'
+	// 로봇–서버 MQTT (2026-10-23 결정 1번). 접속 관리(Mqttv5ClientManager)만 쓴다.
+	// Paho v5 클라이언트는 spring-integration-mqtt 의 선택 의존성이라 직접 적는다
+	implementation 'org.springframework.integration:spring-integration-mqtt'
+	implementation 'org.eclipse.paho:org.eclipse.paho.mqttv5.client:1.2.5'
+	runtimeOnly 'org.postgresql:postgresql'
+	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}
+
+// Dockerfile 이 실행 jar 하나만 집어 가도록 이름을 고정하고 plain jar 는 만들지 않는다
+tasks.named('bootJar') {
+	archiveFileName = 'app.jar'
+}
+
+tasks.named('jar') {
+	enabled = false
+}

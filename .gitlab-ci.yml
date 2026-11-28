@@ -1,0 +1,77 @@
+# 초기 단계: MR 제목 / 브랜치명 컨벤션 자동 검증만 담당한다.
+# build/test/deploy job은 CI 구성이 결정되면 추가한다.
+#
+# 병합은 squash merge라서 MR 제목이 그대로 develop의 커밋 제목이 된다.
+# 그래서 개별 커밋이 아니라 MR 제목을 검사한다 (개별 커밋은 로컬 commit-msg 훅이 검사).
+
+# Merge Request에서만 파이프라인을 실행한다.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - when: never
+
+stages:
+  - lint
+
+.convention-lint:
+  stage: lint
+  image:
+    name: alpine/git:latest
+    entrypoint: [""]
+  # 특정 태그가 걸린 Runner만 쓰게 되면 여기에 tags 를 추가한다
+  # tags:
+  #   - <runner-tag>
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+mr-title-lint:
+  extends: .convention-lint
+  # 코드를 받을 필요가 없는 검사라 clone 을 생략한다 (공유 규칙 파일만 가져온다)
+  variables:
+    GIT_STRATEGY: fetch
+    GIT_DEPTH: 1
+  script:
+    - . ./.githooks/commit-convention.sh
+    - |
+      # GitLab 이 붙이는 Draft:/WIP: 접두어는 검사에서 제외한다
+      title=$(printf '%s' "$CI_MERGE_REQUEST_TITLE" | sed -E 's/^(\[?[Dd]raft\]?|\[?WIP\]?):? *//')
+      if readme_update_allowed_in_ci; then
+        echo "README 문서 작업 예외 - 브랜치·제목·변경 경로 확인 완료"
+        exit 0
+      fi
+      if ! echo "$title" | grep -qE "$SUBJECT_PATTERN"; then
+        echo "MR 제목 컨벤션 위반: $title"
+        echo "형식: [지라키] 타입(범위): 무엇을 했는지"
+        echo "예:   [#123] feat(base): 엔코더 기반 오도메트리 발행"
+        echo "타입: $TYPES"
+        echo "범위: $SCOPES"
+        echo "Docs/GIT_CONVENTION.md 참고"
+        exit 1
+      fi
+
+branch-lint:
+  extends: .convention-lint
+  variables:
+    GIT_STRATEGY: fetch
+    GIT_DEPTH: 1
+  script:
+    - . ./.githooks/commit-convention.sh
+    - |
+      BRANCH="$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
+      if readme_update_allowed_in_ci; then
+        echo "README 문서 작업 예외 - 브랜치·제목·변경 경로 확인 완료"
+        exit 0
+      fi
+      for b in $STATIC_BRANCHES; do
+        if [ "$BRANCH" = "$b" ]; then
+          echo "정적 브랜치($BRANCH) - 네이밍 검사 생략"
+          exit 0
+        fi
+      done
+      if echo "$BRANCH" | grep -qE "$BRANCH_PATTERN"; then
+        exit 0
+      fi
+      echo "브랜치명 컨벤션 위반: $BRANCH"
+      echo "형식: 타입/지라키-영문-요약 (타입: $TYPES)"
+      echo "예:   feat/#123-odom-publisher — Docs/GIT_CONVENTION.md 참고"
+      exit 1

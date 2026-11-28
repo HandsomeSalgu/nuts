@@ -1,0 +1,94 @@
+<?xml version="1.0"?>
+<!--
+  센서. Gazebo 센서 플러그인은 robot_gazebo/urdf/sensors.gazebo.xacro가 붙인다.
+
+  LiDAR: CygLiDAR D2 (11/16 확정 mm_drivers/d2_driver). 형상은 37.4 x 37.4 x 24.5 mm 상자
+    (임시 프리미티브, 차체 CAD 모델 mm_robot 2026-11-13 의 값).
+    lidar_link 원점 = 스캔 평면 중심, x축 = 시야 중앙(전방)
+    장착 위치는 차체 CAD 값: base_link 기준 앞 142.5 mm, 위 119.75 mm (robot.urdf.xacro lidar_x, lidar_h).
+    ⚠️ 시뮬 센서 사양은 robot_isaac·robot_gazebo 가 아직 D1 값으로 흉내 낸다. 시야(정면 120°, 0.75° 간격)는
+    d2_driver 와 같고 거리 범위만 다르다 (시뮬 0.2~8 m, 실물 D2 0.1~10 m).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="lidar" params="parent *origin size_xy:=0.0374 size_z:=0.0245 mass:=0.028">
+    <link name="lidar_link">
+      <xacro:box_inertial m="${mass}" x="${size_xy}" y="${size_xy}" z="${size_z}">
+        <origin xyz="0 0 0" rpy="0 0 0" />
+      </xacro:box_inertial>
+      <visual>
+        <geometry>
+          <box size="${size_xy} ${size_xy} ${size_z}" />
+        </geometry>
+        <material name="lidar_black">
+          <color rgba="0.12 0.12 0.14 1.0" />
+        </material>
+      </visual>
+      <collision>
+        <geometry>
+          <box size="${size_xy} ${size_xy} ${size_z}" />
+        </geometry>
+      </collision>
+    </link>
+    <joint name="lidar_joint" type="fixed">
+      <parent link="${parent}" />
+      <child link="lidar_link" />
+      <xacro:insert_block name="origin" />
+    </joint>
+  </xacro:macro>
+
+  <!--
+    손목 카메라: Intel RealSense D405, 42 x 42 x 23 mm, 58 g, 최소 거리 7 cm (layout-dimensions.md)
+    parent(wrist_link, 4번 링크) → wrist_camera_mount → wrist_camera → wrist_camera_optical_frame
+      wrist_camera_mount = 마운트 STL 좌표 (meshes/visual/sensors/d405_wrist_mount.stl, mm):
+        원점 = M3 4개(Ø14) 원판 중심, x = 원판 법선(관절축 방향, 카메라 판이 뻗는 쪽)
+      wrist_camera 원점 = 렌즈 중심, x축 = 광축(앞), z축 = 영상 위쪽 (ROS 카메라 링크 관례).
+        마운트 카메라 판(구멍 x 17~40 mm)에 D405 뒷면을 붙였을 때의 앞면 중심. 판 기울기대로 20° 숙임
+      wrist_camera_optical_frame = 영상 좌표 (z 앞, x 오른쪽, y 아래). 영상 토픽 frame_id
+    마운트를 링크에 붙이는 자세(*origin)만 바꾸면 카메라가 따라온다.
+    충돌 형상은 넣지 않는다: 장착 위치가 정해지면 넣고 MoveIt SRDF 충돌 제외 목록도 고친다.
+  -->
+  <xacro:macro name="wrist_camera" params="parent *origin size_x:=0.023 size_yz:=0.042 mass:=0.058">
+    <link name="wrist_camera_mount">
+      <visual>
+        <geometry>
+          <mesh filename="package://robot_description/meshes/visual/sensors/d405_wrist_mount.stl"
+                scale="0.001 0.001 0.001" />
+        </geometry>
+        <material name="mount_gray">
+          <color rgba="0.35 0.35 0.37 1.0" />
+        </material>
+      </visual>
+    </link>
+    <joint name="wrist_camera_mount_joint" type="fixed">
+      <parent link="${parent}" />
+      <child link="wrist_camera_mount" />
+      <xacro:insert_block name="origin" />
+    </joint>
+    <link name="wrist_camera">
+      <xacro:box_inertial m="${mass}" x="${size_x}" y="${size_yz}" z="${size_yz}">
+        <origin xyz="${-size_x / 2} 0 0" rpy="0 0 0" />
+      </xacro:box_inertial>
+      <visual>
+        <origin xyz="${-size_x / 2} 0 0" rpy="0 0 0" />
+        <geometry>
+          <box size="${size_x} ${size_yz} ${size_yz}" />
+        </geometry>
+        <material name="camera_gray">
+          <color rgba="0.25 0.25 0.28 1.0" />
+        </material>
+      </visual>
+    </link>
+    <joint name="wrist_camera_joint" type="fixed">
+      <parent link="wrist_camera_mount" />
+      <child link="wrist_camera" />
+      <!-- 조립 STL 정합값 (D405 앞면 중심, 뒷면 M3 2개가 마운트 판 구멍에 맞음) -->
+      <origin xyz="0.0286 -0.0524 0.0445" rpy="0 0.3491 ${-pi / 2}" />
+    </joint>
+    <link name="wrist_camera_optical_frame" />
+    <joint name="wrist_camera_optical_joint" type="fixed">
+      <parent link="wrist_camera" />
+      <child link="wrist_camera_optical_frame" />
+      <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}" />
+    </joint>
+  </xacro:macro>
+</robot>

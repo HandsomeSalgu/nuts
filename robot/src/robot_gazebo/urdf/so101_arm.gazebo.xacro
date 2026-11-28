@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!--
+  SO-ARM101 Gazebo(Harmonic) 플러그인: 관절 상태 발행 + 관절별 위치 제어
+  명령 토픽: /so101/<관절>/cmd_pos (std_msgs/Float64, rad)
+
+  주의: 게인 기본값은 검증되지 않은 값이다. STS3215 사양과 실물 관절 응답을 측정한 뒤 맞춘다
+  (Docs/SIMULATOR.md 6장).
+
+  속도 명령 방식 (use_velocity_commands): PID 출력을 토크가 아니라 관절 속도로 준다.
+  토크 방식에서는 가벼운 손목·그리퍼 링크에서 제어가 발산해(속도가 cmd_max에 붙어 떨림) 그 반동으로
+  명령 없이 차체가 30 s에 0.23 m 미끄러졌다. 속도 방식에서는 0.65 mm.
+  대신 팔은 무게·접촉과 상관없이 명령 속도로 움직이고(힘 한계는 URDF effort 10 N·m, 실물 STS3215보다 큼),
+  잡기·밀기의 힘은 실물과 다르다. gz_ros2_control(MoveIt 모드)과 같은 성격이다.
+  실물 응답을 흉내 내야 할 때는 토크 방식으로 돌리고 게인을 실측으로 맞춘다.
+  cmd_max(속도 상한)는 STS3215 C018(12V) 무부하 속도 0.222 s/60° = 약 4.7 rad/s (판매처 사양, Feetech 원본 미확인).
+  10 rad/s일 때는 팔 접기(관절 3개 동시)의 반동으로 차체가 5.5 cm 튀었다.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="so101_joint_position_controller" params="joint p_gain i_gain d_gain cmd_max">
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>${joint}</joint_name>
+      <topic>/so101/${joint}/cmd_pos</topic>
+      <p_gain>${p_gain}</p_gain>
+      <i_gain>${i_gain}</i_gain>
+      <d_gain>${d_gain}</d_gain>
+      <cmd_max>${cmd_max}</cmd_max>
+      <cmd_min>${-cmd_max}</cmd_min>
+      <use_velocity_commands>true</use_velocity_commands>
+    </plugin>
+  </xacro:macro>
+
+  <!-- joint_state_rate: /joint_states 발행 주기 [Hz]. 기본(매 물리 스텝, 500 Hz)이면 robot_state_publisher가
+       밀려 /tf가 ~20 Hz로 떨어진다 (원격 시각화가 끊겨 보임). 50 Hz면 표시·제어 확인에 충분하다. -->
+  <xacro:macro name="so101_arm_gazebo" params="p_gain:=20 i_gain:=0.1 d_gain:=0.5 cmd_max:=4.7 joint_state_rate:=50">
+    <gazebo>
+      <plugin filename="gz-sim-joint-state-publisher-system"
+              name="gz::sim::systems::JointStatePublisher">
+        <update_rate>${joint_state_rate}</update_rate>
+      </plugin>
+      <xacro:so101_joint_position_controller joint="shoulder_pan" p_gain="${p_gain}" i_gain="${i_gain}" d_gain="${d_gain}" cmd_max="${cmd_max}" />
+      <xacro:so101_joint_position_controller joint="shoulder_lift" p_gain="${p_gain}" i_gain="${i_gain}" d_gain="${d_gain}" cmd_max="${cmd_max}" />
+      <xacro:so101_joint_position_controller joint="elbow_flex" p_gain="${p_gain}" i_gain="${i_gain}" d_gain="${d_gain}" cmd_max="${cmd_max}" />
+      <xacro:so101_joint_position_controller joint="wrist_flex" p_gain="${p_gain}" i_gain="${i_gain}" d_gain="${d_gain}" cmd_max="${cmd_max}" />
+      <xacro:so101_joint_position_controller joint="wrist_roll" p_gain="${p_gain}" i_gain="${i_gain}" d_gain="${d_gain}" cmd_max="${cmd_max}" />
+      <xacro:so101_joint_position_controller joint="gripper" p_gain="${p_gain}" i_gain="${i_gain}" d_gain="${d_gain}" cmd_max="${cmd_max}" />
+    </gazebo>
+  </xacro:macro>
+</robot>

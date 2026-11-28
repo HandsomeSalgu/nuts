@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mm_drivers</name>
+  <version>0.1.0</version>
+  <description>모바일 매니퓰레이터 드라이버 층 (software-architecture 6-2): CygLiDAR D2 2D 드라이버(d2_driver → /scan), 차체 브리지(base_bridge: NUCLEO #2 ↔ /odom/wheel·/cmd_vel), MJPEG 카메라(mjpeg_camera: 머리 카메라 JPEG 그대로)</description>
+  <maintainer email="maintainer@example.com">LsMin124</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>python3-serial</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>mm_interfaces</exec_depend>
+  <!-- mjpeg_camera: V4L2 캡처·JPEG 풀기 -->
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

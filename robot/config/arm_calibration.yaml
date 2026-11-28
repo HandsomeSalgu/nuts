@@ -1,0 +1,60 @@
+# 로봇팔 보정값. robot/rpi/arm/calibrate_arm.py 로 측정
+# rad = sign * wrap(raw - raw_zero) * 2*pi / 4096, wrap 은 [-2048, 2048) 로 접기
+# 기준: so101_new_calib (0 rad = 가동범위 가운데). sign 은 시뮬레이터와 비교 전
+# 모터 EEPROM 은 바꾸지 않았다 (homing_offset 은 측정 당시 값 기록용). 예외: 4번 (11/09, 아래 주석)
+# 1, 2, 5번: 1차 측정 (관절 5개 전체). 4번: 2차 측정 (1차는 위쪽 끝에서 선이 걸림)
+# 3번: 3차 측정 (수평계로 기준 자세를 다시 잡음)
+calibration_version: 1
+date: "2026-10-30"
+zero_from: mid
+joints:
+  shoulder_pan:
+    id: 1
+    raw_zero: 2026
+    sign: 1  # 원시 값 + = 위에서 봐서 시계 방향 (실측). URDF 관절 축이 아래를 향해 + rad 도 시계 방향
+    raw_min: 663
+    raw_max: 3388
+    rad_min: -2.0908
+    rad_max: 2.0893
+    raw_pose: 2063  # 기준 자세에서 읽은 값
+    homing_offset: 85  # 측정 당시 EEPROM 값
+  shoulder_lift:
+    id: 2
+    raw_zero: 2038
+    sign: 1
+    raw_min: 842
+    raw_max: 3233
+    rad_min: -1.8346
+    rad_max: 1.8331
+    raw_pose: 2051  # 기준 자세에서 읽은 값
+    homing_offset: 85  # 측정 당시 EEPROM 값
+  elbow_flex:
+    id: 3
+    raw_zero: 1999
+    sign: 1
+    raw_min: 893
+    raw_max: 3105
+    rad_min: -1.6966
+    rad_max: 1.6966
+    raw_pose: 2069  # 수평계로 아래팔을 수평으로 맞춘 값 (범위 가운데와 6.2° 차이)
+    homing_offset: 85  # 측정 당시 EEPROM 값
+  wrist_flex:
+    id: 4
+    raw_zero: 2038
+    sign: 1
+    # 11/09: 11/04 손목 카메라 장착 뒤 영점이 약 178° 밀려 있어(일직선 raw 11) EEPROM
+    # Homing_Offset 을 85 -> -1945 로 바꿔 일직선을 다시 2041 로 맞췄다 (homing_offset_trial.py).
+    # 아래쪽 끝은 카메라가 닿는 930 에서 여유 20칸을 두어 950 (10/30 측정은 865). 위쪽은 그대로
+    raw_min: 950
+    raw_max: 3210
+    rad_min: -1.6690
+    rad_max: 1.7978
+    raw_pose: 2041  # 아래팔과 일직선으로 맞춘 값 (11/09 offset 변경 직후도 2041)
+    homing_offset: -1945  # EEPROM 값 (11/09 변경, 이전 85)
+  wrist_roll:
+    id: 5
+    raw_zero: 4004  # 공구의 튀어나온 부분이 정가운데에 오는 방향 (1차 측정)
+    sign: 1
+    # 범위 없음 (한 바퀴를 다 돈다)
+    raw_pose: 4004  # 기준 자세에서 읽은 값
+    homing_offset: 85  # 측정 당시 EEPROM 값

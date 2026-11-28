@@ -1,0 +1,581 @@
+<!doctype html>
+<!--
+  조종 클라이언트 (디지털 리더): 브라우저 키보드로 공구 끝(TCP)을 움직이고 시연을 녹화한다.
+  파일을 브라우저로 열고 rosbridge 주소에 연결한다 (Isaac VM: ws://<Tailscale IP>:9090).
+  현장 망: IAP 터널 9090 → localhost:9091 (rosbridge), 8080 → localhost:8081 (손목 영상, web_video_server).
+  로봇 쪽: 시뮬 ros2 launch robot_isaac moveit_isaac.launch.py teleop:=true rosbridge:=true
+          실물 ros2 launch robot_moveit_config teleop_real.launch.py (지금은 mock 하드웨어)
+
+  모드: 접속 대상 목록으로 주소를 고르고, 실제 모드는 로봇 쪽이 알려 주는 /teleop/mode(sim, real:mock, real:readonly, real)를 따른다.
+  실물(real…)에 붙으면 화면 위에 표시하고, 조종 전에 한 번 확인을 받는다. 확인 전에는 명령을 보내지 않는다.
+
+  Xbox(XInput, 브라우저 "standard" 매핑) 게임패드도 쓸 수 있다. 마지막으로 입력한 장치의 조작표를 보여 준다.
+
+  렌치(5번 서보 wrist_roll, 툴체인저 결합부를 돌린다): 키 E 조이기 / Q 풀기, 패드 RT 조이기 / LT 풀기, 화면 버튼.
+  조이기 = 오른나사 기준 공구 뒤에서 볼 때 시계 방향 = wrist_roll 감소 (결합부 -z 가 공구 방향, URDF 기준).
+  실물도 + 방향이 URDF 와 같다 (-80 댓글). 공구 끝 이동(TCP) 중에는 Servo 가 롤도 내므로 렌치 입력을 무시한다.
+  실물 5번은 회전 모드라 로봇 쪽 wrench_controller 가 이 위치 목표를 속도로 따라간다.
+  우리 팔은 서보 5개라 6번(gripper) 조작은 없다.
+
+  키를 누르고 있는(스틱을 기울인) 동안만 /ee_servo/twist 를 보낸다. 멈춤(명령 끊김 0.1 s)·관절 한계·충돌 감속은
+  로봇 쪽 MoveIt Servo 가 맡는다 (servo.yaml). 이 페이지는 정지 로직을 갖지 않는다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A201 조종</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2330; --mute:#6b7280; --line:#d9dde3;
+          --ok:#1a7f4b; --warn:#b26b00; --bad:#c0362c; --key:#eef1f5; --on:#2f6fed; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --card:#1d2128; --fg:#e6e8eb; --mute:#9aa3ad; --line:#323842;
+            --key:#262b33; --on:#5b8cff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg);
+         font:14px/1.5 system-ui, "Malgun Gothic", sans-serif; }
+  h1 { font-size:18px; margin:0 0 12px; }
+  .grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .card h2 { font-size:14px; margin:0 0 8px; color:var(--mute); font-weight:600; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  input, select, button { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line);
+                          border-radius:6px; padding:5px 8px; }
+  input[type=text] { flex:1; min-width:120px; }
+  button { cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); display:inline-block; }
+  .dot.ok { background:var(--ok); }
+  .keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin:8px 0; }
+  .k { background:var(--key); border:1px solid var(--line); border-radius:6px; text-align:center;
+       padding:6px 2px; font-size:12px; }
+  .k b { display:block; font-size:16px; }
+  .k.on { background:var(--on); color:#fff; border-color:var(--on); }
+  .pad { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:8px 0; }
+  .pad .k b { font-size:13px; }
+  [hidden] { display:none !important; }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  td { padding:2px 4px; border-bottom:1px solid var(--line); }
+  td:last-child { text-align:right; }
+  .mute { color:var(--mute); }
+  .warn { color:var(--warn); }
+  .bad { color:var(--bad); }
+  .okc { color:var(--ok); }
+  #log { height:110px; overflow:auto; font:12px/1.4 ui-monospace, Consolas, monospace;
+         background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:6px; white-space:pre-wrap; }
+  .rec { font-size:20px; font-variant-numeric:tabular-nums; }
+  #modeBar { display:none; margin:0 0 12px; padding:8px 12px; border-radius:8px; font-weight:600; }
+  #modeBar.real { display:block; background:var(--bad); color:#fff; }
+  #modeBar.real.mock { background:var(--warn); }
+  .views { display:flex; gap:12px; flex-wrap:wrap; }
+  .view { flex:1 1 300px; max-width:640px; margin:0; }
+  .view figcaption { font-size:12px; color:var(--mute); margin-top:4px; }
+  #video, #sideVideo { width:100%; aspect-ratio:4/3; background:#000; border-radius:6px; display:block; }
+</style>
+</head>
+<body>
+<h1>A201 조종 클라이언트 <span class="mute" style="font-size:13px">키보드 TCP 조종 · 시연 녹화</span></h1>
+
+<div id="modeBar" role="status"></div>
+
+<section class="card" style="margin-bottom:12px">
+  <h2>손목 카메라 (모델이 보는 화면, 녹화 시연은 이 화면만 보고 한다)</h2>
+  <div class="views">
+    <figure class="view">
+      <img id="video" alt="손목 카메라 영상 (연결하면 나온다)">
+      <figcaption>손목 카메라 · 녹화됨</figcaption>
+    </figure>
+    <figure class="view" id="sideView" hidden>
+      <img id="sideVideo" alt="측면 영상 (시뮬 보조 카메라)">
+      <figcaption>측면뷰 · 시뮬 보조 카메라, 녹화 안 됨 (Isaac ISAAC_SIDE_CAMERA=1)</figcaption>
+    </figure>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="sideOn" checked> 측면뷰 보기</label>
+    <span class="mute" id="sideState"></span>
+  </div>
+  <div class="row">
+    <label for="videoUrl">영상 주소</label>
+    <input type="text" id="videoUrl" value="http://localhost:8081" aria-label="web_video_server 주소">
+    <span class="mute" id="videoState"></span>
+  </div>
+</section>
+
+<div class="grid">
+  <section class="card">
+    <h2>연결</h2>
+    <div class="row">
+      <label for="target">대상</label>
+      <select id="target" aria-label="접속 대상"></select>
+    </div>
+    <div class="row">
+      <span class="dot" id="dot"></span>
+      <input type="text" id="url" value="ws://localhost:9091" aria-label="rosbridge 주소">
+      <button id="connect">연결</button>
+    </div>
+    <div class="row mute" id="connState">연결 안 됨</div>
+    <div class="row">모드: <span id="mode" class="mute">-</span></div>
+    <div class="row">Servo: <span id="servo" class="mute">-</span></div>
+  </section>
+
+  <section class="card">
+    <h2 id="ctlTitle">조종 · 키보드 (키를 누르고 있는 동안만 움직임)</h2>
+    <div class="keys" id="keys"></div>
+    <div class="pad" id="pad" hidden></div>
+    <div class="row mute" id="padState">게임패드 없음 (연결 후 아무 버튼이나 누르면 감지)</div>
+    <div class="row">속도
+      <label><input type="radio" name="speed" value="0"> 1 느림</label>
+      <label><input type="radio" name="speed" value="1" checked> 2 보통</label>
+      <label><input type="radio" name="speed" value="2"> 3 빠름</label>
+    </div>
+    <div class="row mute" id="speedInfo"></div>
+    <div class="row">렌치 (5번 롤)
+      <button id="wrenchTighten" title="누르고 있는 동안 조이기 (E, RT)">↻ 조이기</button>
+      <button id="wrenchLoosen" title="누르고 있는 동안 풀기 (Q, LT)">↺ 풀기</button>
+      <span class="mute">롤 <span id="rollDeg">-</span>° (URDF 범위 약 −157 ~ +163° 에서 잘림)</span>
+    </div>
+    <div class="row mute">입력 칸에 글자를 칠 때는 조종하지 않는다. 창을 벗어나면 모든 키를 뗀 것으로 본다.</div>
+    <div class="row">
+      <button id="ready" title="Servo·충돌 검사 없이 관절 목표로 이동. 시뮬(joint_target_relay profile sim)에만 있는 기능">준비 자세 (시뮬 전용)</button>
+      <span class="mute">팔이 접히거나 멈췄을 때. 그래도 Servo 가 멈춰 있으면 로봇 쪽 재시작</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>녹화</h2>
+    <div class="row"><label for="task">task</label><input type="text" id="task" value="fasten_bolt"></div>
+    <div class="row">
+      <label for="split">split</label>
+      <select id="split"><option>train</option><option>eval</option></select>
+      <label for="operator">조종자</label><input type="text" id="operator" value="">
+    </div>
+    <div class="row"><label for="notes">메모</label><input type="text" id="notes" value=""></div>
+    <div class="row">
+      <button id="recStart">● 시작</button>
+      <button id="recOk" disabled>✓ 성공</button>
+      <button id="recFail" disabled>✕ 실패</button>
+      <button id="recDiscard" disabled>버림</button>
+    </div>
+    <div class="row"><span class="rec" id="recTime">대기</span> <span class="mute" id="recId"></span></div>
+  </section>
+
+  <section class="card">
+    <h2>관절 (측정값, 도)</h2>
+    <table id="joints"></table>
+  </section>
+</div>
+
+<section class="card" style="margin-top:12px">
+  <h2>기록</h2>
+  <div id="log"></div>
+</section>
+
+<script>
+"use strict";
+// ---- 설정 ----
+const FRAME = "base_footprint";
+const RATE_HZ = 50;                        // 키를 누르고 있을 때 보내는 주기
+const SPEEDS = [                           // [m/s, rad/s(기울기), rad/s(렌치 = 5번 롤)]
+  [0.02, 0.15, 0.5], [0.05, 0.3, 1.0], [0.10, 0.6, 2.0],
+];
+const JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"];  // 서보 5개 (6번 없음)
+// 키 → [x, y, z, 기울기, 렌치(+ 조이기)] (base_footprint: x 앞, y 왼쪽, z 위)
+const KEYMAP = {
+  w: [1, 0, 0, 0, 0, "앞"],   s: [-1, 0, 0, 0, 0, "뒤"],
+  a: [0, 1, 0, 0, 0, "왼쪽"], d: [0, -1, 0, 0, 0, "오른쪽"],
+  r: [0, 0, 1, 0, 0, "위"],   f: [0, 0, -1, 0, 0, "아래"],
+  i: [0, 0, 0, 1, 0, "들기"], k: [0, 0, 0, -1, 0, "숙이기"],
+  e: [0, 0, 0, 0, 1, "렌치 조이기"], q: [0, 0, 0, 0, -1, "렌치 풀기"],
+};
+// Xbox 패드 (Gamepad API standard 매핑). 축은 아래·오른쪽이 +.
+const PAD_DEADZONE = 0.15;                 // 스틱 중립 떨림 무시
+const PAD_TRIGGER_MIN = 0.05;
+const PB = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, LEFT: 14, RIGHT: 15 };
+// 조작표: [id, 이름, 동작]
+const PADMAP = [
+  ["ls", "왼쪽 스틱", "앞뒤 · 좌우"], ["rs", "오른쪽 스틱 ↕", "위 · 아래"],
+  ["lb", "LB", "숙이기"], ["rb", "RB", "들기"],
+  ["lt", "LT", "렌치 풀기"], ["rt", "RT", "렌치 조이기"],
+  ["left", "십자 ←", "속도 −"], ["right", "십자 →", "속도 +"],
+  ["a", "A", "녹화 시작"], ["b", "B", "성공"], ["x", "X", "실패"], ["y", "Y", "버림"],
+];
+
+// 접속 대상: [이름, rosbridge, 영상, 기대 모드]. 실제 모드는 로봇 쪽 /teleop/mode 가 정한다
+const TARGETS = [
+  ["시뮬 · Isaac VM (IAP 터널)", "ws://localhost:9091", "http://localhost:8081", "sim"],
+  ["시뮬 · Isaac VM (Tailscale)", "ws://100.64.0.10:9090", "http://100.64.0.10:8080", "sim"],
+  ["실물 · 이 PC (mock 확인)", "ws://localhost:9090", "http://localhost:8080", "real"],
+  ["실물 · RPi", "ws://192.168.0.10:9090", "http://192.168.0.10:8080", "real"],
+  ["직접 입력", "", "", ""],
+];
+
+// ---- 상태 ----
+let ws = null, nextId = 1;
+let robotMode = null;                      // 로봇 쪽이 알려 준 모드 (sim, real:mock, real:readonly, real), 모르면 null
+let realConfirmed = false;                 // 실물 모드에서 조종을 확인 받았는지 (연결마다 다시)
+const pending = new Map();                 // 서비스 호출 id → 콜백
+const held = new Set();
+let measured = {};                          // 관절 → rad
+let rollTarget = null;                      // 렌치(wrist_roll) 목표 [rad]
+let wasMoving = false;
+let recStart = null;
+
+const $ = (id) => document.getElementById(id);
+function log(text, cls) {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = `${new Date().toLocaleTimeString()}  ${text}`;
+  $("log").prepend(line);
+}
+
+// ---- 화면 ----
+for (const [key, v] of Object.entries(KEYMAP)) {
+  const el = document.createElement("div");
+  el.className = "k"; el.id = "key-" + key;
+  el.innerHTML = `<b>${key.toUpperCase()}</b>${v[5]}`;
+  $("keys").append(el);
+}
+for (const [id, name, act] of PADMAP) {
+  const el = document.createElement("div");
+  el.className = "k"; el.id = "pad-" + id;
+  el.innerHTML = `<b>${name}</b>${act}`;
+  $("pad").append(el);
+}
+for (const j of JOINTS) {
+  $("joints").insertAdjacentHTML("beforeend", `<tr><td>${j}</td><td id="j-${j}">-</td></tr>`);
+}
+function speed() { return SPEEDS[Number(document.querySelector("input[name=speed]:checked").value)]; }
+function showSpeed() {
+  const [lin, tilt, tool] = speed();
+  $("speedInfo").textContent = `이동 ${lin * 100} cm/s · 기울기 ${(tilt * 57.3).toFixed(0)}°/s · 렌치 ${(tool * 57.3).toFixed(0)}°/s`;
+}
+document.querySelectorAll("input[name=speed]").forEach((r) => r.addEventListener("change", showSpeed));
+showSpeed();
+
+// ---- 접속 대상 · 모드 ----
+TARGETS.forEach(([name], i) => $("target").insertAdjacentHTML("beforeend", `<option value="${i}">${name}</option>`));
+$("target").addEventListener("change", () => {
+  const [, url, video] = TARGETS[Number($("target").value)];
+  if (url) { $("url").value = url; $("videoUrl").value = video; }
+  try { localStorage.setItem("a201.target", $("target").value); } catch (e) { /* 무시 */ }
+});
+function isReal() { return robotMode !== null && robotMode.startsWith("real"); }
+// 명령(조종·렌치)을 보내도 되는지: 실물이면 확인을 받은 뒤에만
+function canCommand() { return !isReal() || realConfirmed; }
+function showMode() {
+  const bar = $("modeBar"), el = $("mode");
+  bar.className = ""; bar.textContent = "";
+  if (robotMode === null) {
+    el.textContent = ws ? "모름 (로봇 쪽 /teleop/mode 없음, 구버전 시뮬로 봄)" : "-";
+    el.className = "mute";
+  } else if (isReal()) {
+    const mock = robotMode.endsWith(":mock");
+    const readonly = robotMode.endsWith(":readonly");  // 실물 드라이버 읽기 전용 (-172)
+    el.textContent = mock ? "실물 구성 (mock 하드웨어)" : readonly ? "실물 팔 (읽기 전용)" : "실물 팔";
+    el.className = mock || readonly ? "warn" : "bad";
+    bar.className = "real" + (mock || readonly ? " mock" : "");
+    bar.textContent = (mock ? "실물 구성 · mock 하드웨어 (팔은 안 움직임)"
+      : readonly ? "실물 팔 / 읽기 전용 (토크 꺼짐, 명령이 팔에 가지 않음)"
+      : "실물 팔에 연결됨 · 실제로 움직입니다")
+      + (realConfirmed ? "" : " · 조종 확인 전 (명령 안 보냄)");
+  } else {
+    el.textContent = robotMode === "sim" ? "시뮬" : robotMode;
+    el.className = "okc";
+  }
+  $("ready").disabled = isReal();          // 준비 자세는 시뮬(joint_target_relay profile sim)에만 있다
+}
+function onMode(mode) {
+  if (mode === robotMode) return;
+  robotMode = mode; realConfirmed = false;
+  held.clear(); updateKeys();
+  log("로봇 모드: " + mode, isReal() ? "warn" : "okc");
+  const expected = TARGETS[Number($("target").value)][3];
+  if (expected && expected !== (isReal() ? "real" : "sim")) {
+    log(`고른 대상(${expected})과 로봇 모드(${mode})가 다름`, "bad");
+  }
+  showMode();
+  if (isReal()) {
+    realConfirmed = window.confirm(robotMode.endsWith(":mock")
+      ? "실물 구성(mock 하드웨어)에 연결했습니다. 조종할까요?"
+      : "실물 팔에 연결했습니다. 팔이 실제로 움직입니다. 조종할까요?");
+    held.clear(); updateKeys();              // 확인 창이 떠 있는 동안 놓친 keyup 이 있을 수 있다
+    if (!realConfirmed) { log("실물 조종 취소: 연결을 끊음", "warn"); if (ws) ws.close(); }
+    showMode();
+  }
+}
+
+// ---- rosbridge ----
+function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
+function callService(service, type, args, done) {
+  const id = "call" + nextId++;
+  pending.set(id, done);
+  send({ op: "call_service", id, service, type, args });
+}
+
+function connect() {
+  if (ws) { ws.close(); return; }
+  const url = $("url").value.trim();
+  try { localStorage.setItem("a201.url", url); } catch (e) { /* 저장 못 해도 동작 */ }
+  ws = new WebSocket(url);
+  $("connState").textContent = "연결 중…";
+  ws.onopen = () => {
+    $("dot").classList.add("ok"); $("connect").textContent = "끊기";
+    $("connState").textContent = url;
+    send({ op: "advertise", topic: "/ee_servo/twist", type: "geometry_msgs/msg/TwistStamped" });
+    send({ op: "advertise", topic: "/teleop/joint_target", type: "sensor_msgs/msg/JointState" });
+    send({ op: "subscribe", topic: "/joint_states", type: "sensor_msgs/msg/JointState",
+           throttle_rate: 100, queue_length: 1 });
+    send({ op: "subscribe", topic: "/servo_node/status", type: "moveit_msgs/msg/ServoStatus",
+           throttle_rate: 200, queue_length: 1 });
+    send({ op: "subscribe", topic: "/teleop/mode", type: "std_msgs/msg/String" });
+    log("연결됨 " + url, "okc");
+    showMode();
+    startVideo();
+  };
+  ws.onclose = () => {
+    held.clear(); updateKeys();
+    $("dot").classList.remove("ok"); $("connect").textContent = "연결";
+    $("connState").textContent = "연결 안 됨"; ws = null;
+    robotMode = null; realConfirmed = false; showMode();
+    log("연결 끊김 (로봇 쪽 Servo 가 명령 끊김으로 멈춘다)", "warn");
+  };
+  ws.onerror = () => log("연결 오류: 주소와 로봇 쪽 launch(시뮬 teleop:=true rosbridge:=true, 실물 teleop_real) 확인", "bad");
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.op === "publish" && m.topic === "/joint_states") {
+      m.msg.name.forEach((n, i) => { measured[n] = m.msg.position[i]; });
+      for (const j of JOINTS) {
+        if (j in measured) $("j-" + j).textContent = (measured[j] * 180 / Math.PI).toFixed(1);
+        if (j === "wrist_roll" && j in measured) $("rollDeg").textContent = (measured[j] * 180 / Math.PI).toFixed(0);
+      }
+    } else if (m.op === "publish" && m.topic === "/teleop/mode") {
+      onMode(String(m.msg.data));
+    } else if (m.op === "publish" && m.topic === "/servo_node/status") {
+      const el = $("servo");
+      el.textContent = `${m.msg.message || "정상"} (${m.msg.code})`;
+      el.className = m.msg.code === 0 ? "okc" : "warn";
+    } else if (m.op === "service_response" && pending.has(m.id)) {
+      const done = pending.get(m.id); pending.delete(m.id);
+      done(m.result ? m.values : { success: false, message: String(m.values) });
+    }
+  };
+}
+$("connect").addEventListener("click", connect);
+try {
+  const t = localStorage.getItem("a201.target");
+  if (t !== null && TARGETS[Number(t)]) $("target").value = t;
+  const saved = localStorage.getItem("a201.url"); if (saved) $("url").value = saved;
+} catch (e) { /* 무시 */ }
+
+// ---- 손목 영상 (web_video_server MJPEG) ----
+const VIDEO_TOPIC = "/wrist/color/image_raw";
+function startVideo() {
+  const base = $("videoUrl").value.trim().replace(/\/$/, "");
+  try { localStorage.setItem("a201.video", base); } catch (e) { /* 저장 못 해도 동작 */ }
+  $("video").src = `${base}/stream?topic=${VIDEO_TOPIC}&type=mjpeg&quality=70`;
+  $("videoState").textContent = "불러오는 중…";
+  startSideVideo();
+}
+
+// 측면뷰: 시뮬에만 있는 보조 카메라. 토픽이 없으면(실물, 카메라 끔) 칸을 숨긴다
+const SIDE_TOPIC = "/sim/side_view/image_raw";
+function startSideVideo() {
+  const on = $("sideOn").checked;
+  try { localStorage.setItem("a201.side", on ? "1" : "0"); } catch (e) { /* 무시 */ }
+  if (!on) {
+    $("sideVideo").removeAttribute("src");
+    $("sideView").hidden = true;
+    $("sideState").textContent = "";
+    return;
+  }
+  const base = $("videoUrl").value.trim().replace(/\/$/, "");
+  $("sideVideo").src = `${base}/stream?topic=${SIDE_TOPIC}&type=mjpeg&quality=60`;
+  $("sideState").textContent = "측면뷰 불러오는 중…";
+}
+$("sideVideo").addEventListener("load", () => {
+  $("sideView").hidden = false;
+  $("sideState").textContent = "";
+});
+$("sideVideo").addEventListener("error", () => {
+  $("sideView").hidden = true;
+  $("sideState").textContent = $("sideOn").checked ? "측면뷰 없음 (시뮬 측면 카메라가 꺼져 있음)" : "";
+});
+$("sideOn").addEventListener("change", startSideVideo);
+try { if (localStorage.getItem("a201.side") === "0") $("sideOn").checked = false; } catch (e) { /* 무시 */ }
+$("video").addEventListener("load", () => { $("videoState").textContent = ""; });
+$("video").addEventListener("error", () => {
+  $("videoState").textContent = "영상 없음: 주소·터널(8081)·teleop:=true 확인";
+});
+$("videoUrl").addEventListener("change", startVideo);
+try { const v = localStorage.getItem("a201.video"); if (v) $("videoUrl").value = v; } catch (e) { /* 무시 */ }
+
+// ---- 키보드 ----
+function typing(e) { return ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) && e.target.type !== "radio"; }
+function updateKeys() {
+  for (const key of Object.keys(KEYMAP)) $("key-" + key).classList.toggle("on", held.has(key));
+}
+function setSpeed(i) {
+  i = Math.max(0, Math.min(SPEEDS.length - 1, i));
+  document.querySelector(`input[name=speed][value="${i}"]`).checked = true;
+  showSpeed();
+}
+window.addEventListener("keydown", (e) => {
+  if (typing(e)) return;
+  const key = e.key.toLowerCase();
+  if (["1", "2", "3"].includes(key)) { setMode("keyboard"); setSpeed(Number(key) - 1); return; }
+  if (key in KEYMAP) { setMode("keyboard"); held.add(key); updateKeys(); e.preventDefault(); }
+});
+window.addEventListener("keyup", (e) => {
+  const key = e.key.toLowerCase();
+  if (held.delete(key)) updateKeys();
+});
+// 창을 벗어나면 keyup 이 오지 않으므로 모두 뗀 것으로 본다
+window.addEventListener("blur", () => { held.clear(); updateKeys(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { held.clear(); updateKeys(); } });
+
+// ---- 렌치 화면 버튼: 누르고 있는 동안 E/Q 를 누른 것과 같다 ----
+for (const [id, key] of [["wrenchTighten", "e"], ["wrenchLoosen", "q"]]) {
+  const b = $(id);
+  const on = (e) => { e.preventDefault(); held.add(key); updateKeys(); };
+  const off = () => { held.delete(key); updateKeys(); };
+  b.addEventListener("pointerdown", on);
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, off);
+}
+
+// ---- 입력 장치 표시: 마지막으로 입력한 장치의 조작표를 보여 준다 ----
+let mode = "keyboard";
+function setMode(m) {
+  if (m === mode) return;
+  mode = m;
+  $("keys").hidden = m !== "keyboard";
+  $("pad").hidden = m !== "pad";
+  $("ctlTitle").textContent = m === "pad"
+    ? "조종 · 게임패드 (스틱·버튼을 누르고 있는 동안만 움직임)"
+    : "조종 · 키보드 (키를 누르고 있는 동안만 움직임)";
+}
+
+// ---- 게임패드 (Xbox, standard 매핑) ----
+let padIndex = null;                        // 쓰는 패드 navigator.getGamepads() 번호
+let padPrev = [];                           // 직전 버튼 상태 (눌린 순간 감지)
+window.addEventListener("gamepadconnected", (e) => {
+  const g = e.gamepad;
+  if (g.mapping !== "standard") {
+    log(`게임패드 무시: ${g.id} (standard 매핑 아님, Xbox/XInput 모드로 연결)`, "warn");
+    return;
+  }
+  if (padIndex === null) {
+    padIndex = g.index; padPrev = [];
+    $("padState").textContent = "게임패드: " + g.id;
+    log("게임패드 연결 " + g.id, "okc");
+  }
+});
+window.addEventListener("gamepaddisconnected", (e) => {
+  if (e.gamepad.index !== padIndex) return;
+  padIndex = null; padPrev = [];
+  $("padState").textContent = "게임패드 없음 (연결 후 아무 버튼이나 누르면 감지)";
+  log("게임패드 끊김", "warn");
+  setMode("keyboard");
+});
+function dz(a) { return Math.abs(a) < PAD_DEADZONE ? 0 : Math.sign(a) * (Math.abs(a) - PAD_DEADZONE) / (1 - PAD_DEADZONE); }
+function readPad() {                        // → [x, y, z, 기울기, 렌치], 패드가 없거나 창이 비활성이면 0
+  const v = [0, 0, 0, 0, 0];
+  if (padIndex === null || document.hidden || !document.hasFocus()) { padPrev = []; return v; }
+  const g = (navigator.getGamepads ? navigator.getGamepads() : [])[padIndex];
+  if (!g || !g.connected) return v;
+  const btn = (i) => (g.buttons[i] ? g.buttons[i].value : 0);
+  const down = (i) => btn(i) > 0.5;
+  const edge = (i) => down(i) && !padPrev[i];
+  const lt = btn(PB.LT) > PAD_TRIGGER_MIN ? btn(PB.LT) : 0;
+  const rt = btn(PB.RT) > PAD_TRIGGER_MIN ? btn(PB.RT) : 0;
+  v[0] = -dz(g.axes[1]);                    // 왼쪽 스틱 위 → 앞(+x)
+  v[1] = -dz(g.axes[0]);                    // 왼쪽 스틱 왼쪽 → 왼쪽(+y)
+  v[2] = -dz(g.axes[3]);                    // 오른쪽 스틱 위 → 위(+z)
+  v[3] = (down(PB.RB) ? 1 : 0) - (down(PB.LB) ? 1 : 0);
+  v[4] = rt - lt;
+
+  const active = v.some((x) => x !== 0) || g.buttons.some((b) => b.pressed);
+  if (active) setMode("pad");
+
+  if (edge(PB.LEFT)) setSpeed(Number(document.querySelector("input[name=speed]:checked").value) - 1);
+  if (edge(PB.RIGHT)) setSpeed(Number(document.querySelector("input[name=speed]:checked").value) + 1);
+  // 녹화 버튼: 화면 버튼이 눌릴 수 있는 상태일 때만 (같은 규칙)
+  for (const [b, id] of [[PB.A, "recStart"], [PB.B, "recOk"], [PB.X, "recFail"], [PB.Y, "recDiscard"]]) {
+    if (edge(b) && !$(id).disabled) $(id).click();
+  }
+
+  const on = { ls: v[0] !== 0 || v[1] !== 0, rs: v[2] !== 0, lb: down(PB.LB), rb: down(PB.RB),
+               lt: lt > 0, rt: rt > 0, left: down(PB.LEFT), right: down(PB.RIGHT),
+               a: down(PB.A), b: down(PB.B), x: down(PB.X), y: down(PB.Y) };
+  for (const [id] of PADMAP) $("pad-" + id).classList.toggle("on", on[id]);
+  padPrev = g.buttons.map((b) => b.value > 0.5);
+  return v;
+}
+
+setInterval(() => {
+  const [lin, tiltRate, toolRate] = speed();
+  const v = readPad();
+  for (const key of held) KEYMAP[key].slice(0, 5).forEach((x, i) => { v[i] += x; });
+  for (let i = 0; i < 5; i++) v[i] = Math.max(-1, Math.min(1, v[i]));   // 키보드+패드 합쳐도 최대 속도 넘지 않게
+  if (!canCommand()) v.fill(0);             // 실물 확인 전에는 움직이는 명령을 보내지 않는다
+  const moving = v.slice(0, 4).some((x) => x !== 0);
+  if (moving || wasMoving) {                // 뗄 때 0 을 한 번 보내 바로 멈추게 한다
+    send({ op: "publish", topic: "/ee_servo/twist", msg: {
+      header: { frame_id: FRAME },
+      twist: { linear: { x: v[0] * lin, y: v[1] * lin, z: v[2] * lin },
+               angular: { x: 0, y: v[3] * tiltRate, z: 0 } } } });
+  }
+  wasMoving = moving;
+  // 렌치: 공구 끝 이동 중에는 Servo 출력이 롤도 정하므로 겹치지 않게 무시한다
+  if (v[4] !== 0 && !moving && "wrist_roll" in measured) {
+    if (rollTarget === null) rollTarget = measured.wrist_roll;
+    rollTarget -= v[4] * toolRate / RATE_HZ;  // 조이기(+) = 롤 감소. 범위 밖은 joint_target_relay 가 자른다 (실물 ±20바퀴)
+    send({ op: "publish", topic: "/teleop/joint_target", msg: { name: ["wrist_roll"], position: [rollTarget] } });
+  } else {
+    rollTarget = null;                        // 다음에 누르면 측정값에서 다시 시작
+  }
+}, 1000 / RATE_HZ);
+
+// ---- 녹화 ----
+function setRecording(on) {
+  $("recStart").disabled = on;
+  for (const id of ["recOk", "recFail", "recDiscard"]) $(id).disabled = !on;
+}
+$("recStart").addEventListener("click", () => {
+  callService("/recorder/start_episode", "mm_interfaces/srv/StartEpisode", {
+    task: $("task").value, split: $("split").value,
+    operator_name: $("operator").value, notes: $("notes").value,
+  }, (r) => {
+    if (r.success) {
+      recStart = Date.now(); setRecording(true);
+      $("recId").textContent = r.episode_id; log("녹화 시작 " + r.episode_id, "okc");
+    } else log("녹화 시작 실패: " + r.message, "bad");
+  });
+});
+function stop(outcome, label) {
+  callService("/recorder/stop_episode", "mm_interfaces/srv/StopEpisode",
+    { outcome, notes: "" }, (r) => {
+      if (r.success) {
+        recStart = null; setRecording(false); $("recTime").textContent = "대기";
+        log(`녹화 ${label}: ${r.episode_id} ${Number(r.duration).toFixed(1)}s, 메시지 ${r.message_count}`, "okc");
+      } else log("녹화 종료 실패: " + r.message, "bad");
+    });
+}
+$("recOk").addEventListener("click", () => stop(0, "성공"));
+$("recFail").addEventListener("click", () => stop(1, "실패"));
+$("recDiscard").addEventListener("click", () => stop(2, "버림"));
+
+// ---- 준비 자세 (시뮬 전용: joint_target_relay profile sim 의 /teleop/go_ready, 실물에는 이 서비스가 없다) ----
+$("ready").addEventListener("click", () => {
+  held.clear(); updateKeys();
+  if (isReal()) { log("준비 자세는 시뮬에만 있음", "warn"); return; }
+  callService("/teleop/go_ready", "std_srvs/srv/Trigger", {}, (r) => {
+    log(r.success ? "준비 자세로 보냄" : "준비 자세 실패: " + r.message, r.success ? "okc" : "bad");
+  });
+});
+setInterval(() => {
+  if (recStart) $("recTime").textContent = "● " + ((Date.now() - recStart) / 1000).toFixed(1) + " s";
+}, 100);
+</script>
+</body>
+</html>

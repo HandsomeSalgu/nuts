@@ -1,0 +1,24 @@
+# 터치 위치. 서버: mm_teleop touch_target.py (/teleop/locate). 팔은 움직이지 않는다.
+# 손목 카메라 색 영상의 화소를 색 영상에 맞춘 깊이로 3차원 점으로 바꾸고, 팔이 그 점 바로 위
+# (point_standoff, 기본 3 cm)에 공구를 수직으로 세워 갈 수 있는지 본다 (질문 25). 움직임은 TeleopCommand space = SPACE_POINT 로 한다.
+# 명세에 아직 없다 (로봇 쪽 먼저, 명세 T-13). 계산과 기준은 mm_teleop README 질문 20~22.
+float64 u  # 색 영상 화소 가로 [px], 왼쪽 화소 중심이 0 (camera_info 의 width 기준)
+float64 v  # 세로 [px], 위쪽 화소 중심이 0
+---
+# 점을 찾으면 true. 못 찾은 사유(reason):
+#   NOT_READY 깊이 영상·camera_info 없음, STALE_IMAGE 깊이 영상이 0.5 s 넘게 끊김,
+#   OUT_OF_IMAGE (u, v) 가 영상 밖, NO_DEPTH 유효 깊이 화소 50 % 미만, TOO_NEAR 7 cm 미만,
+#   TOO_FAR 50 cm 초과, NOT_FLAT 깊이가 고르지 않음(모서리), NO_JOINT_STATE 관절 측정값 끊김,
+#   ARM_MOVING 팔이 움직이는 중, NO_TRANSFORM 카메라 → 팔 받침 변환 없음
+bool ok
+string reason
+geometry_msgs/Point point  # 터치한 점, 팔 받침(arm_base_link) 기준 [m]
+float64 distance           # 카메라에서 점까지 광축 방향 거리 [m] (못 찾으면 NaN 일 수 있음)
+# 목표 TCP 에 갈 수 있으면 true (ok 일 때만 본다). 못 가는 사유(unreachable):
+#   NO_CHAIN URDF 를 아직 못 읽음, TCP_MIN_Z 목표가 높이 하한 아래, TCP_MIN_RADIUS 베이스 회전축에
+#   너무 가까움, TCP_KEEPOUT 목표가 금지 상자(차체·장착물) 안, JOINT_RANGE 관절 범위 안에서 못 감,
+#   OUT_OF_REACH 팔이 닿지 않음
+# 가는 길(직선)이 한계에 걸리는지는 보지 않는다 (움직일 때 TeleopState.limited 로 알린다)
+bool reachable
+string unreachable
+geometry_msgs/Point goal   # 목표 TCP 위치 [m] (정하지 못하면 0)

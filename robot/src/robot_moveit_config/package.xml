@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>robot_moveit_config</name>
+  <version>0.1.0</version>
+  <description>모바일 매니퓰레이터 MoveIt 2 설정 (SRDF, IK, 관절 제한, 모의 컨트롤러, 데모 실행 파일)</description>
+  <maintainer email="maintainer@example.com">minwookim</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>robot_description</exec_depend>
+  <exec_depend>moveit_configs_utils</exec_depend>
+  <exec_depend>moveit_ros_move_group</exec_depend>
+  <exec_depend>moveit_kinematics</exec_depend>
+  <exec_depend>moveit_planners_ompl</exec_depend>
+  <exec_depend>moveit_ros_visualization</exec_depend>
+  <exec_depend>moveit_simple_controller_manager</exec_depend>
+  <exec_depend>pick_ik</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>mock_components</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>moveit_msgs</exec_depend>
+  <exec_depend>shape_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>foxglove_bridge</exec_depend>
+  <exec_depend>mm_interfaces</exec_depend>
+  <exec_depend>moveit_servo</exec_depend>
+  <exec_depend>control_msgs</exec_depend>
+  <exec_depend>launch_param_builder</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <!-- teleop_real.launch.py (실물 조종 구성) -->
+  <exec_depend>mm_connectivity</exec_depend>
+  <exec_depend>mm_teleop</exec_depend>
+  <exec_depend>rosbridge_server</exec_depend>
+  <exec_depend>rosapi</exec_depend>
+  <exec_depend>web_video_server</exec_depend>
+  <!-- 실물 팔 드라이버 (hardware:=real*) -->
+  <exec_depend>so101_hardware</exec_depend>
+  <!-- 실물 손목 카메라 D405 (teleop_real.launch.py camera:=true), 압축 영상 녹화 -->
+  <exec_depend>realsense2_camera</exec_depend>
+  <exec_depend>image_transport_plugins</exec_depend>
+  <!-- 실물 머리 카메라 C920 (head_camera:=true, -207 mjpeg_camera) -->
+  <exec_depend>mm_drivers</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

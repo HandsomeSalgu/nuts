@@ -1,0 +1,16 @@
+# LeRobot 실행 산출물 (데이터셋, 체크포인트, 평가 영상) — 커밋하지 않는다
+outputs/
+wandb/
+
+# 모델 가중치
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+
+# 녹화 영상
+*.mp4
+
+# Jupyter / Python
+.ipynb_checkpoints/
+__pycache__/

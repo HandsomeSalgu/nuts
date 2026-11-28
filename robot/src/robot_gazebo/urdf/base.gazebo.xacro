@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+  차체 Gazebo(Harmonic) 플러그인: 차동 구동
+  /cmd_vel (geometry_msgs/Twist) 입력, /odom 출력
+  바퀴 간격·반지름 기본값은 robot_description/urdf/base.xacro의 값(실물 CAD)과 같아야 한다.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="mobile_base_gazebo" params="wheel_separation:=0.247 wheel_radius:=0.03375">
+    <gazebo>
+      <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+        <left_joint>left_wheel_joint</left_joint>
+        <right_joint>right_wheel_joint</right_joint>
+        <wheel_separation>${wheel_separation}</wheel_separation>
+        <wheel_radius>${wheel_radius}</wheel_radius>
+        <topic>/cmd_vel</topic>
+        <odom_topic>/odom</odom_topic>
+        <frame_id>odom</frame_id>
+        <child_frame_id>base_footprint</child_frame_id>
+        <odom_publish_frequency>30</odom_publish_frequency>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+</robot>

@@ -1,0 +1,42 @@
+# sim_mission.py 설정 (이번 주 MVP: 주행·툴체인 없이 팔로 하는 단순 수리)
+sim_mission:
+  ros__parameters:
+    use_sim_time: true
+    robot_id: sim-01                # 규격 2장: 시뮬레이션 로봇 ID
+    # 브로커. VM 에서는 robot/tools/mock_server/broker_up.sh 로 띄운 EMQX (규격 7장 D-2)
+    broker_host: localhost
+    broker_port: 1883
+    transport: tcp                  # tcp | websockets (배포 브로커는 wss://<서버>/mqtt)
+    ws_path: /mqtt
+    tls: false                      # wss 면 true
+    username: ""                    # 비밀번호는 환경 변수 MQTT_PASSWORD (파일에 두지 않는다)
+    # dev 배포 브로커는 config/sim_mission_dev.yaml 을 launch 의 mission_config 로 덮어쓴다
+
+    # 로봇이 서 있는 설비. Isaac 스폰 위치(ISAAC_SPAWN)와 같아야 한다 (주행 없음)
+    docked_equipment: eq-lin-01
+    # 월드 "x,y,yaw" [m, rad]. station_2 정차 구역 안. launch 의 spawn 인자가 덮어쓴다.
+    # station_2 체결 볼트(끝 지지대 꼭대기, 위에서 내려감, -199)가 이 위치에서 0.21 m 앞(x 1.135)에
+    # 오도록 설비를 놓았다. 5축 팔이라 볼트가 멀면 비트를 수직으로 못 세운다 (robot_isaac README 시연 모형 설비)
+    spawn: "0.925,0,0"
+    sdf: ""                         # 빈 값이면 robot_description/worlds/factory.sdf
+    # 설비 ID(서버 등록부) → 월드 SDF 모델. 서버 체결 볼트 표(backend application.yml a201.bolts)와 같은 ID
+    equipment_station: ["eq-lin-01:station_2"]
+    # ⚠️ 월드에는 설비마다 체결 대상이 하나뿐이라 볼트 3개가 같은 지점을 쓴다. 모형 설비 볼트 배치가 정해지면 SDF 에 넣는다
+    bolt_station: ["eq-lin-01-b01:station_2", "eq-lin-01-b02:station_2", "eq-lin-01-b03:station_2"]
+    known_bits: [HEX3, SKT7, PH2]   # 규격 5.6
+    initial_bit: HEX3               # 툴체인이 없어 처음부터 달려 있다고 본다
+
+    # 점검 지시에서 풀림 의심(LOOSE_SUSPECTED)으로 보고할 볼트. 서버 판정 경로 시험용 (빈 값이면 모두 OK)
+    # 실행 중 변경: ros2 param set /sim_mission loose_bolts "[eq-lin-01-b01]"
+    loose_bolts: [""]
+
+    # 팔 동작 (체결 지점에서 접근 방향 반대로 떨어진 거리 [m])
+    # station_2 볼트는 위에서 내려간다. 2 cm 는 110 mm 비트(-199) 때 정한 값이다 (그때 5 cm 는 17° 로
+    # 접근 방향 허용 10° 를 넘었다). 지금 비트(58 mm, -206)는 3 cm 까지 0°, 5 cm 5° 다
+    approach_standoff: 0.02
+    # 체결 지점은 볼트 머리 중심. 6 mm 면 작업점(비트 끝)이 머리 윗면에서 4.5 mm 위
+    touch_standoff: 0.006
+    # CHECK_BOLT 보기 자세. 접근 지점과 같은 이유로 2 cm (11/02: 0.08 은 IK 해가 모두 LiDAR 와 충돌)
+    view_standoff: 0.02
+    fasten_dwell: 2.0               # [s] 체결 흉내 대기 (주축 없음)
+    max_retries: 1                  # 팔 목표 하나당 재시도

@@ -1,0 +1,149 @@
+<?xml version="1.0"?>
+<!--
+  툴체인저 v1 (트위스트락, 출력본) + 끝 공구 (HW 팩 ToolChanger_v1_sim 2026-11-03).
+  집게를 빼고 5번(손목 롤) 서보 혼에 스페이서 → 결합부 → 도구 머리 → 끝 공구를 단다. 6번 서보는 없다
+  (so101_arm 의 6번 형상은 robot.urdf.xacro 가 gripper_motor:=false 로 끈다). 5번 롤이 주축이다.
+  관절 gripper·moving_jaw_so101_v1_link 는 실물에 없지만 제어기·SRDF·데이터셋(gripper.pos)이 쓰므로
+  형상 없이 남긴다 (6번을 데이터에서 어떻게 할지 AI 와 결정 후 정리).
+
+  도구 좌표(HW 팩 기준): 원점 = 5번 서보 혼 바깥면 중심, +Z = 공구 방향. 메쉬(mm)는 모두 이 좌표.
+  이 링크(= gripper_link, 롤 출력) 좌표에서 혼 바깥면은 z = -1.5 mm 이고 공구는 -z 로 뻗는다
+  → 도구 좌표 = 이 링크에서 (0, 0, -1.5 mm), x 축 180° 회전. 이전 결합부 메쉬(coupling_with_spacer)와
+  같은 부품이고(부피 차 0.01 %), 새 메쉬에 잠금 핀 구멍만 더 있다.
+  혼 구멍이 90° 간격이라 90° 단위로 아무 방향이나 끼워진다. 지금은 HW 조립 배치(구멍 1/91/181/271°)이고,
+  스위치 캠 방향이 정해지면 tool_yaw 만 바꾼다.
+  빠진 것: 잠금 핀(M3 볼트+너트, 위치 확인 중), 소켓 목 지름(Ø9.5 가정, HW 실측 예정).
+
+  끝 공구 (인자 tool). 도구 머리 끝의 육각 구멍(맞변 6.5 mm, 깊이 15 mm, ToolHead.stl)에 1/4" 육각 샹크로 꽂는다.
+    phillips_ph2 (기본, 2026-11-17 실물): PH2 십자 비트. 구멍 끝까지 들어가지 않고 중간쯤 끼워져
+                 머리 끝에서 58 mm 나온다 (실측). 작업점 = 비트 끝 (혼 바깥면에서 132.1 mm).
+                 겉모양은 phillips_bit_ph2.stl (1/4" 육각 몸통·목·PH2 십자 끝의 근사 모델, 날개가 도구 좌표
+                 x·y 축 = TCP x·y 축. 구멍 안 7.5 mm 는 가정, -206)
+    hex_socket_8mm: 8 mm 육각 소켓 (SKT8, HW 팩 메쉬), 구멍 바닥까지 밀어 넣는다고 본다.
+                 작업점 = 입구면에서 7 mm 안쪽 (116.1 mm)
+  11/16 의 110 mm 십자 비트(95 mm 나옴, 작업점 169.1 mm, -199)는 -206 에서 뺐다.
+  두 값 밖의 이름은 tool_tip 이 정해지지 않아 xacro 가 오류로 멈춘다.
+  질량·관성은 소켓 기준 HW 팩 값 그대로다 (비트 쪽은 재지 않음).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="tool" default="phillips_ph2" />
+  <xacro:property name="tc_tool" value="$(arg tool)" />
+  <xacro:property name="horn_face" value="0.0015" />  <!-- [m] gripper_link 원점에서 5번 서보 혼 바깥면까지 (-z 쪽) -->
+  <xacro:property name="tool_yaw" value="0" />        <!-- [rad] 공구 축 둘레 끼운 각 (90° 단위, 캠 방향 정해지면) -->
+  <xacro:property name="head_tip" value="0.0741" />   <!-- [m] 혼 바깥면 → 도구 머리 끝 (육각 구멍 입구) -->
+  <xacro:if value="${tc_tool == 'phillips_ph2'}">
+    <xacro:property name="tool_tip" value="${head_tip + 0.058}" /> <!-- [m] 혼 바깥면 → 비트 끝 (머리 끝에서 58 mm) -->
+    <xacro:property name="tool_radius" value="0.0037" />  <!-- 1/4" 육각 꼭짓점 반지름 (충돌) -->
+    <xacro:property name="tcp_depth" value="0" />         <!-- [m] 공구 끝 → 작업점 (안쪽으로) -->
+  </xacro:if>
+  <xacro:if value="${tc_tool == 'hex_socket_8mm'}">
+    <xacro:property name="tool_tip" value="0.1231" />     <!-- 소켓 입구면 -->
+    <xacro:property name="tool_radius" value="0.0065" />  <!-- 소켓 Ø13 -->
+    <xacro:property name="tcp_depth" value="0.007" />     <!-- 볼트 머리가 닿는 깊이 -->
+  </xacro:if>
+  <xacro:property name="tc_mesh" value="package://robot_description/meshes/visual/ee/toolchanger_v1" />
+
+  <!-- 도구 좌표 메쉬 하나 (mm) -->
+  <xacro:macro name="tc_visual" params="file r g b">
+    <visual>
+      <origin xyz="0 0 ${-horn_face}" rpy="${pi} 0 ${tool_yaw}" />
+      <geometry>
+        <mesh filename="${tc_mesh}/${file}.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+      <material name="tc_${file}">
+        <color rgba="${r} ${g} ${b} 1.0" />
+      </material>
+    </visual>
+  </xacro:macro>
+
+  <!-- 공구 축 원기둥 충돌체 하나. z0~z1 = 혼 바깥면에서 공구 쪽 거리 [m] -->
+  <xacro:macro name="tc_collision" params="radius z0 z1">
+    <collision>
+      <origin xyz="0 0 ${-horn_face - (z0 + z1) / 2}" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="${radius}" length="${z1 - z0}" />
+      </geometry>
+    </collision>
+  </xacro:macro>
+
+  <xacro:macro name="ee_so101_toolchanger" params="parent">
+    <joint name="so101_gripper_mount_joint" type="fixed">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <parent link="${parent}" />
+      <child link="so101_gripper_link" />
+    </joint>
+
+    <!-- 툴체인저 합본. 질량·무게중심·관성은 HW 팩 report.json (PETG 인필 40 % = 0.9 g/cm³, 소켓 강철).
+         관성의 곱 성분은 1e-8 수준이라 뺐다. gripper_link 의 공식 관성에는 6번 서보·고정 죠가 아직 들어 있다 -->
+    <link name="so101_gripper_link">
+      <inertial>
+        <origin xyz="0 0 ${-horn_face - 0.05692}" rpy="0 0 0" />
+        <mass value="0.1039" />
+        <inertia ixx="1.506e-04" ixy="0" ixz="0" iyy="1.505e-04" iyz="0" izz="1.392e-05" />
+      </inertial>
+      <xacro:tc_visual file="spacer_5_6" r="0.31" g="0.56" b="0.86" />
+      <xacro:tc_visual file="coupling" r="0.62" g="0.72" b="0.88" />
+      <xacro:tc_visual file="tool_head" r="0.95" g="0.72" b="0.50" />
+      <xacro:if value="${tc_tool == 'hex_socket_8mm'}">
+        <xacro:tc_visual file="hex_socket_8mm" r="0.72" g="0.74" b="0.77" />
+      </xacro:if>
+      <xacro:if value="${tc_tool == 'phillips_ph2'}">
+        <xacro:tc_visual file="phillips_bit_ph2" r="0.72" g="0.74" b="0.77" />
+      </xacro:if>
+      <!-- 충돌은 공구 축 원기둥 4개 (메쉬 단면 최대 반지름): 스페이서+결합부 Ø44 (캠 쪽 2 mm 는 뺌),
+           도구 머리 넓은 부분 Ø41.6, 머리 끝 Ø16, 끝 공구 (소켓 Ø13 / 비트 Ø7.4) -->
+      <xacro:tc_collision radius="0.022" z0="0" z1="0.0376" />
+      <xacro:tc_collision radius="0.021" z0="0.0376" z1="0.055" />
+      <xacro:tc_collision radius="0.008" z0="0.055" z1="${head_tip}" />
+      <xacro:tc_collision radius="${tool_radius}" z0="${head_tip}" z1="${tool_tip}" />
+    </link>
+
+    <!-- 작업점 (TCP). 이름은 IK·Servo·시연 스크립트가 쓰는 gripper_frame_link 를 그대로 둔다.
+         공구 축 위, 공구 끝에서 tcp_depth 안쪽 (비트: 끝, 혼 바깥면에서 132.1 mm. 소켓: 116.1 mm).
+         z 축 = 공구 방향(접근 방향), 공식 그리퍼 TCP 와 같은 자세 규칙 (부모 기준 y 축 180°) -->
+    <link name="gripper_frame_link">
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <mass value="1e-9" />
+        <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+      </inertial>
+    </link>
+
+    <joint name="gripper_frame_joint" type="fixed">
+      <origin xyz="0 0 ${-horn_face - tool_tip + tcp_depth}" rpy="0 ${pi} 0" />
+      <parent link="so101_gripper_link" />
+      <child link="gripper_frame_link" />
+      <axis xyz="0 0 0" />
+    </joint>
+
+    <!-- Link moving_jaw_so101_v1 -->
+    <link name="moving_jaw_so101_v1_link">
+      <inertial>
+        <origin xyz="-0.00157495 -0.0300244 0.0192755" rpy="0 0 0" />
+        <mass value="0.012" />
+        <inertia ixx="6.61427e-06" ixy="-3.19807e-07" ixz="-5.90717e-09" iyy="1.89032e-06" iyz="-1.09945e-07" izz="5.28738e-06" />
+      </inertial>
+      <!-- Part moving_jaw_so101_v1 -->
+    </link>
+
+    <!-- Joint from gripper to moving_jaw_so101_v1 -->
+    <joint name="gripper" type="revolute">
+      <origin xyz="0.0202 0.0188 -0.0234" rpy="1.5708 -5.24284e-08 -1.41553e-15" />
+      <parent link="so101_gripper_link" />
+      <child link="moving_jaw_so101_v1_link" />
+      <axis xyz="0 0 1" />
+      <limit effort="10" velocity="10" lower="-0.174533" upper="1.74533" />
+    </joint>
+
+    <transmission name="gripper_trans">
+      <type>transmission_interface/SimpleTransmission</type>
+      <joint name="gripper">
+        <hardwareInterface>hardware_interface/PositionJointInterface</hardwareInterface>
+      </joint>
+      <actuator name="motor6">
+        <hardwareInterface>hardware_interface/PositionJointInterface</hardwareInterface>
+        <mechanicalReduction>1</mechanicalReduction>
+      </actuator>
+    </transmission>
+  </xacro:macro>
+</robot>

@@ -1,0 +1,34 @@
+// dev 환경 수동 배포. 통합 테스트가 필요할 때 Jenkins 에서 "지금 빌드"로 실행한다.
+// 일반 Pipeline 잡(Pipeline script from SCM, 브랜치 */develop)의 Script Path 를 infra/Jenkinsfile.dev-deploy 로 지정한다.
+// develop 최신 커밋을 dev 환경(/dev/*)에 배포한다. 검사·테스트는 develop 병합 때 a201-server 에서 이미 돈다.
+pipeline {
+  agent any
+  options {
+    disableConcurrentBuilds()
+    timeout(time: 30, unit: 'MINUTES')
+    timestamps()
+  }
+  stages {
+    stage('Deploy dev') {
+      steps {
+        withCredentials([sshUserPrivateKey(credentialsId: 'ec2-deploy', keyFileVariable: 'DEPLOY_KEY', usernameVariable: 'DEPLOY_USER')]) {
+          sh 'ssh -i "$DEPLOY_KEY" -o StrictHostKeyChecking=accept-new "$DEPLOY_USER@host.docker.internal" "dev $GIT_COMMIT"'
+        }
+      }
+    }
+  }
+  post {
+    success { notifyMattermost('성공') }
+    unsuccessful { notifyMattermost('실패') }
+  }
+}
+
+def notifyMattermost(String result) {
+  try {
+    withCredentials([string(credentialsId: 'mm-webhook', variable: 'MM_WEBHOOK')]) {
+      sh "sh infra/jenkins/notify-mm.sh ${result}"
+    }
+  } catch (e) {
+    echo "Mattermost 알림 실패: ${e}"
+  }
+}

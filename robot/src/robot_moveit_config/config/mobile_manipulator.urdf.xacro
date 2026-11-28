@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+  MoveIt용 로봇 모델: robot_description의 전체 모델 + ros2_control 모의 하드웨어
+  Gazebo 플러그인은 들어 있지 않다 (robot_gazebo 패키지). 실기 연결 시 ros2_control 하드웨어만 바꾼다.
+-->
+<robot name="mobile_manipulator" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="initial_positions_file" default="$(find robot_moveit_config)/config/initial_positions.yaml" />
+  <!-- 시뮬·모의 모델은 5번 관절 범위를 ±1바퀴(±2π)로 (실물은 끝없이 도는 주축, 11/03 합의. #79).
+       Isaac 위치 목표가 ±2π 까지라 1바퀴. include 보다 먼저 선언해야 robot.urdf.xacro 의 기본값(0)보다 우선한다 -->
+  <xacro:arg name="spindle_turns" default="1" />
+
+  <xacro:include filename="$(find robot_description)/urdf/robot.urdf.xacro" />
+  <xacro:include filename="$(find robot_moveit_config)/config/mobile_manipulator.ros2_control.xacro" />
+
+  <xacro:mobile_manipulator_ros2_control
+      name="MockSystem" initial_positions_file="$(arg initial_positions_file)" />
+</robot>

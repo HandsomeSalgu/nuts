@@ -1,0 +1,133 @@
+spring:
+  application:
+    name: backend
+  datasource:
+    # 기본값은 로컬 개발용(compose.yaml)과 같다. 서버에서는 환경 변수로 덮어쓴다.
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:a201}
+    username: ${DB_USERNAME:a201}
+    password: ${DB_PASSWORD:a201}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # 스키마는 Flyway 마이그레이션으로만 바꾼다. JPA는 엔티티와 테이블이 맞는지 검사만 한다.
+      ddl-auto: validate
+    properties:
+      # 작업 목록의 단계, 작업 상세의 시도처럼 여러 행의 하위 목록을 한 쿼리로 모아 불러온다.
+      # 단계와 시도는 둘 다 List 라 한 쿼리로 함께 fetch join 할 수 없다 (MultipleBagFetchException).
+      hibernate.default_batch_fetch_size: 100
+  jackson:
+    # API 필드 이름을 통신 규격(Docs/spec/robot-server-protocol.md)과 같은 snake_case 로 쓴다
+    property-naming-strategy: SNAKE_CASE
+
+a201:
+  # 이 서버가 상대하는 로봇 (통신 규격 2장, 7장). 로봇 등록 전까지 서버 하나는 로봇 하나만 받는다.
+  # 환경마다 다르게 둘 수 있다. 비거나 토픽에 쓸 수 없는 값이면 시작하지 않는다
+  robot-id: ${ROBOT_ID:mm-01}
+  # 체결 볼트 표: 설비의 볼트와 맞는 비트 (통신 규격 5.6). 설비 데이터의 작업 부위 표에
+  # 비트가 생기기 전까지 쓰는 임시 값이다. MVP 시연은 M5 너트 1개를 8mm 소켓으로 돌린다 (MVP 시나리오 2장).
+  # 적은 순서가 점검·정비 순서다. 테스트는 볼트 여러 개를 보려고 test 의 config/application.yml 에 따로 둔다.
+  bolts:
+    - { equipment-id: eq-lin-01, bolt-id: eq-lin-01-b01, bit-id: SKT8 }
+  # 운영자 승인 (작업 상태 7장). 켜면 판정이 풀림일 때 정비 지시를 보내기 전에 관제 화면의 승인을 기다린다.
+  # 자동 판단으로 충분해지면 false 로 끈다. 새로 만드는 작업부터 적용되고, 이미 만든 작업은 만든 때의 값대로 간다
+  approval:
+    required: ${OPERATOR_APPROVAL_REQUIRED:true}
+  # 로봇과 주고받는 MQTT 브로커(EMQX). 백엔드는 같은 서버 안의 :1883 에 붙는다 (통신 규격 7장)
+  mqtt:
+    url: ${MQTT_URL:tcp://localhost:1883}
+    # 환경마다 고정한다 (backend-{환경}). 같은 ID 로 두 곳이 붙으면 서로 끊는다
+    client-id: ${MQTT_CLIENT_ID:backend-local}
+    username: ${MQTT_USERNAME:}
+    password: ${MQTT_PASSWORD:}
+  # 1초마다 응답 없는 지시, 기다리던 ORDER_FINISHED, 대기 작업 시작을 확인한다. 테스트는 끄고 직접 부른다
+  robot:
+    tick-enabled: true
+  # 관제 실시간 연결 /ws/control (API 10.1). 같은 출처 말고 연결을 받을 출처를 쉼표로 적는다 (예: http://localhost:5173).
+  # 비우면 같은 출처만 받는다
+  control:
+    allowed-origins: ${CONTROL_ALLOWED_ORIGINS:}
+  # 운영자 로그인 (API 9.1). GitLab OAuth + 서버 메모리 세션 쿠키
+  auth:
+    # GitLab 없이 등록된 계정으로 로그인하는 POST /api/auth/dev-login. 로컬·테스트에서만 켠다
+    dev-login: ${AUTH_DEV_LOGIN:false}
+    # 활성 관리자가 없을 때 관리자로 만들 GitLab username. 비우면 만들지 않는다
+    initial-admin-gitlab-username: ${INITIAL_ADMIN_GITLAB_USERNAME:}
+    # GitLab 로그인 뒤 돌아갈 화면. 실패하면 failure-url 에 ?error=이유 를 붙여 보낸다
+    success-url: ${AUTH_SUCCESS_URL:/}
+    failure-url: ${AUTH_FAILURE_URL:/login}
+    # dev 는 운영과 같은 도메인의 /dev 아래라 쿠키 경로를 /dev 로 둔다
+    cookie-path: ${AUTH_COOKIE_PATH:/}
+    cookie-secure: ${AUTH_COOKIE_SECURE:true}
+    gitlab:
+      base-url: ${GITLAB_BASE_URL:https://gitlab.com}
+      # 비어 있으면 GitLab 로그인을 끈다
+      client-id: ${GITLAB_CLIENT_ID:}
+      client-secret: ${GITLAB_CLIENT_SECRET:}
+      # GitLab 앱에 등록한 주소. 비우면 {요청 주소}/api/auth/oauth2/code/gitlab.
+      # dev 는 Caddy 가 /dev 를 떼고 넘기므로 직접 적는다
+      redirect-uri: ${GITLAB_REDIRECT_URI:}
+  # 설비 게이트웨이 장치 키 (API 9.2). "설비ID:키의 SHA-256,..." 서버는 해시만 갖는다. 비우면 진동 요약(6.4)·이상 이벤트(7.1)를 받지 않는다
+  device-keys:
+    equipment-keys: ${EQUIPMENT_DEVICE_KEYS:}
+  # 로봇 카메라 영상 (API 8.4). 서버가 로봇 web_video_server(HTTP MJPEG)에 붙어 관제 화면에 넘긴다.
+  # 서버가 로봇 주소에 닿아야 한다 (시연장 로컬 서버 또는 Tailscale). 비우면 영상 API 가 503 이다
+  video:
+    base-url: ${ROBOT_VIDEO_URL:}
+    cameras:
+      # 머리 카메라 C920. 토픽은 RS 가 정한다 (frames.md front_camera, -52). 비우면 503
+      - { name: front, topic: "${ROBOT_VIDEO_FRONT_TOPIC:}" }
+      # 손목 카메라 D405 (robot_moveit_config teleop_real.launch.py)
+      - { name: wrist, topic: "${ROBOT_VIDEO_WRIST_TOPIC:/wrist/color/image_raw}" }
+    # NFR-06: 640×480
+    width: 640
+    height: 480
+    quality: 70
+    # 화면 하나가 로봇 연결 하나를 쓴다. 로봇(Pi) 부하를 막는다
+    max-viewers: 4
+    connect-timeout: 3s
+    # mjpeg = 로봇이 원본 영상을 다시 압축 (기본, 시뮬레이션도 됨). ros_compressed = 카메라 노드가 낸 JPEG({토픽}/compressed)를
+    # 그대로 넘겨 로봇 CPU 를 아낀다 (실물 Pi). 이때 위 width·height·quality 는 쓰이지 않는다
+    stream-type: ${ROBOT_VIDEO_TYPE:mjpeg}
+  swagger:
+    # 밖에서 본 주소 앞부분. dev=/dev (Caddy 가 떼고 넘긴다), 운영·로컬은 비운다
+    path-prefix: ${SWAGGER_PATH_PREFIX:}
+
+# API 문서 화면 (/swagger-ui/index.html, 원본 /v3/api-docs). 기준 명세는 Docs/spec/api.md 이고 이 화면은 코드에서 만든 참고용이다.
+# 운영은 끄고 dev 만 켠다 (infra/app/.env.example)
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+    # dev 는 Caddy 가 /dev 를 떼고 넘기므로 화면이 문서를 /dev 아래에서 찾게 한다
+    config-url: ${a201.swagger.path-prefix}/v3/api-docs/swagger-config
+    url: ${a201.swagger.path-prefix}/v3/api-docs
+    # Try it out 의 POST 등에 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 붙인다 (API 9.1)
+    csrf:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  # Caddy 가 붙인 X-Forwarded-Proto 를 믿어 GitLab redirect URI 를 https 로 만든다
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        # dev 와 운영이 같은 도메인이라 dev 는 이름을 따로 둔다
+        name: ${SESSION_COOKIE_NAME:A201_SESSION}
+        path: ${a201.auth.cookie-path}
+        secure: ${a201.auth.cookie-secure}
+        http-only: true
+        # GitLab 에서 돌아오는 요청(다른 사이트에서 오는 이동)에도 쿠키가 붙어야 로그인을 끝낼 수 있다
+        same-site: lax
+
+management:
+  endpoints:
+    web:
+      # 인프라 헬스체크 주소를 /health 로 맞춘다
+      base-path: /
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-components: always

@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+  Gazebo용 전체 모델 (MoveIt 연결): robot_description의 전체 모델 + ros2_control(Gazebo 하드웨어) + 차동 구동
+  팔·그리퍼는 MoveIt과 같은 제어기(robot_moveit_config/config/ros2_controllers.yaml)가 gz_ros2_control로 움직인다.
+  robot.gazebo.urdf.xacro(관절별 /so101/<관절>/cmd_pos)와 달리 팔 위치 제어 플러그인은 넣지 않는다.
+  인자 (ee, arm_x)는 robot.urdf.xacro와 같다.
+-->
+<robot name="mobile_manipulator" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="initial_positions_file" default="$(find robot_moveit_config)/config/initial_positions.yaml" />
+
+  <xacro:include filename="$(find robot_description)/urdf/robot.urdf.xacro" />
+  <xacro:include filename="$(find robot_moveit_config)/config/mobile_manipulator.ros2_control.xacro" />
+  <xacro:include filename="$(find robot_gazebo)/urdf/base.gazebo.xacro" />
+  <xacro:include filename="$(find robot_gazebo)/urdf/sensors.gazebo.xacro" />
+
+  <xacro:mobile_manipulator_ros2_control
+      name="GazeboSimSystem" initial_positions_file="$(arg initial_positions_file)"
+      plugin="gz_ros2_control/GazeboSimSystem" wheel_command="false" />
+
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find robot_moveit_config)/config/ros2_controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+  <xacro:mobile_base_gazebo />
+  <xacro:lidar_gazebo />
+</robot>

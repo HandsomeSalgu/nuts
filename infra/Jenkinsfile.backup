@@ -1,0 +1,37 @@
+// DB 일일 백업. 일반 Pipeline 잡(Pipeline script from SCM, 브랜치 dev)의
+// Script Path 를 infra/Jenkinsfile.backup 으로 지정한다. 결과는 성공·실패 모두 Mattermost로 알린다.
+pipeline {
+  agent any
+  triggers {
+    // 매일 새벽 4시대 (Jenkins 시간대 KST)
+    cron('H 4 * * *')
+  }
+  options {
+    disableConcurrentBuilds()
+    timeout(time: 30, unit: 'MINUTES')
+    timestamps()
+  }
+  stages {
+    stage('Backup') {
+      steps {
+        withCredentials([sshUserPrivateKey(credentialsId: 'ec2-deploy', keyFileVariable: 'DEPLOY_KEY', usernameVariable: 'DEPLOY_USER')]) {
+          sh 'ssh -i "$DEPLOY_KEY" -o StrictHostKeyChecking=accept-new "$DEPLOY_USER@host.docker.internal" backup'
+        }
+      }
+    }
+  }
+  post {
+    success { notifyMattermost('성공') }
+    unsuccessful { notifyMattermost('실패') }
+  }
+}
+
+def notifyMattermost(String result) {
+  try {
+    withCredentials([string(credentialsId: 'mm-webhook', variable: 'MM_WEBHOOK')]) {
+      sh "sh infra/jenkins/notify-mm.sh ${result}"
+    }
+  } catch (e) {
+    echo "Mattermost 알림 실패: ${e}"
+  }
+}

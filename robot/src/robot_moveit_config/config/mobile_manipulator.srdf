@@ -1,0 +1,103 @@
+<?xml version="1.0"?>
+<!--
+  MoveIt 의미 정보
+  - 기준 프레임은 모델 루트 base_footprint. 차체 이동(odom/map)은 Nav2 몫이라 가상 관절을 두지 않는다.
+  - 링크·관절 이름은 so101_gripper·so101_toolchanger(기본, -160) 공통. 툴체인저는 gripper·moving_jaw 가
+    형상 없는 빈 관절·링크라 이 SRDF 를 그대로 쓴다.
+  - 충돌 무시 쌍은 scripts/plan_check.py collision-matrix 로 만든다 (무작위 자세 샘플링).
+    링크 형상·장착 위치가 바뀌면 다시 돌린다.
+-->
+<robot name="mobile_manipulator">
+  <group name="arm">
+    <chain base_link="arm_base_link" tip_link="gripper_frame_link" />
+  </group>
+  <group name="gripper">
+    <link name="so101_gripper_link" />
+    <link name="moving_jaw_so101_v1_link" />
+    <joint name="gripper" />
+  </group>
+
+  <!-- 관절 0 = 공식 so101_new_calib 보정 기준 중립 자세 -->
+  <group_state name="home" group="arm">
+    <joint name="shoulder_pan" value="0" />
+    <joint name="shoulder_lift" value="0" />
+    <joint name="elbow_flex" value="0" />
+    <joint name="wrist_flex" value="0" />
+    <joint name="wrist_roll" value="0" />
+  </group_state>
+  <!-- ⚠️ 열림 각도는 가정값. 실기 그리퍼 범위 확인 후 수정 -->
+  <group_state name="open" group="gripper">
+    <joint name="gripper" value="1.0" />
+  </group_state>
+  <group_state name="close" group="gripper">
+    <joint name="gripper" value="0" />
+  </group_state>
+
+  <end_effector name="so101_gripper" parent_link="gripper_link" group="gripper" parent_group="arm" />
+
+  <passive_joint name="left_wheel_joint" />
+  <passive_joint name="right_wheel_joint" />
+
+  <!-- 인접 링크 -->
+  <disable_collisions link1="base_link" link2="left_wheel_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="right_wheel_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="caster_front_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="caster_rear_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="ee_rack_body_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="arm_base_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="lidar_link" reason="Adjacent" />
+  <disable_collisions link1="arm_base_link" link2="shoulder_link" reason="Adjacent" />
+  <disable_collisions link1="shoulder_link" link2="upper_arm_link" reason="Adjacent" />
+  <disable_collisions link1="upper_arm_link" link2="lower_arm_link" reason="Adjacent" />
+  <disable_collisions link1="lower_arm_link" link2="wrist_link" reason="Adjacent" />
+  <disable_collisions link1="wrist_link" link2="gripper_link" reason="Adjacent" />
+  <disable_collisions link1="gripper_link" link2="so101_gripper_link" reason="Adjacent" />
+  <disable_collisions link1="so101_gripper_link" link2="moving_jaw_so101_v1_link" reason="Adjacent" />
+
+  <!-- 기본 자세에서 항상 닿는 쌍 (plan_check.py collision-matrix, 샘플 5000개) -->
+  <disable_collisions link1="gripper_link" link2="moving_jaw_so101_v1_link" reason="Default" />
+  <disable_collisions link1="so101_gripper_link" link2="wrist_link" reason="Default" />
+
+  <!-- 샘플 중 한 번도 안 닿은 쌍 중 차체 고정 링크끼리, 팔 링크끼리만 끈다.
+       팔 링크와 차체·바퀴·거치대 사이는 샘플에서 안 닿았어도 계속 검사한다 (-129·-130 배치 검증용). -->
+  <disable_collisions link1="arm_base_link" link2="caster_front_link" reason="Never" />
+  <disable_collisions link1="arm_base_link" link2="caster_rear_link" reason="Never" />
+  <disable_collisions link1="arm_base_link" link2="ee_rack_body_link" reason="Never" />
+  <disable_collisions link1="arm_base_link" link2="left_wheel_link" reason="Never" />
+  <disable_collisions link1="arm_base_link" link2="right_wheel_link" reason="Never" />
+  <disable_collisions link1="arm_base_link" link2="upper_arm_link" reason="Never" />
+  <disable_collisions link1="caster_front_link" link2="caster_rear_link" reason="Never" />
+  <disable_collisions link1="caster_front_link" link2="ee_rack_body_link" reason="Never" />
+  <disable_collisions link1="caster_front_link" link2="left_wheel_link" reason="Never" />
+  <disable_collisions link1="caster_front_link" link2="right_wheel_link" reason="Never" />
+  <disable_collisions link1="caster_rear_link" link2="ee_rack_body_link" reason="Never" />
+  <disable_collisions link1="caster_rear_link" link2="left_wheel_link" reason="Never" />
+  <disable_collisions link1="caster_rear_link" link2="right_wheel_link" reason="Never" />
+  <disable_collisions link1="ee_rack_body_link" link2="left_wheel_link" reason="Never" />
+  <disable_collisions link1="ee_rack_body_link" link2="right_wheel_link" reason="Never" />
+  <disable_collisions link1="gripper_link" link2="lower_arm_link" reason="Never" />
+  <disable_collisions link1="left_wheel_link" link2="right_wheel_link" reason="Never" />
+  <!-- LiDAR는 차체에 고정: 차체에 고정된 다른 링크와는 서로 움직이지 않는다 -->
+  <disable_collisions link1="lidar_link" link2="arm_base_link" reason="Never" />
+  <disable_collisions link1="lidar_link" link2="caster_front_link" reason="Never" />
+  <disable_collisions link1="lidar_link" link2="caster_rear_link" reason="Never" />
+  <disable_collisions link1="lidar_link" link2="ee_rack_body_link" reason="Never" />
+  <disable_collisions link1="lidar_link" link2="left_wheel_link" reason="Never" />
+  <disable_collisions link1="lidar_link" link2="right_wheel_link" reason="Never" />
+  <disable_collisions link1="lower_arm_link" link2="moving_jaw_so101_v1_link" reason="Never" />
+  <disable_collisions link1="lower_arm_link" link2="so101_gripper_link" reason="Never" />
+  <disable_collisions link1="moving_jaw_so101_v1_link" link2="wrist_link" reason="Never" />
+
+  <!-- 예외: shoulder_link 는 차체 위에서 제자리 회전(shoulder_pan)만 하므로 차체와의 상대 위치가
+       관절 하나로 정해지고, 샘플링이 사실상 전 범위를 본다. 그래서 차체 고정 링크와의 Never 를 끈다.
+       upper_arm_link 부터는 위 규칙대로 계속 검사한다.
+       이유: 조종(Servo) 근접 검사에서 lidar_link↔shoulder_link(최소 6.4 mm)가 늘 임계값 안이라
+       모든 동작이 막혔다. 11/04 VM plan_check.py collision-matrix 샘플 5000개 -->
+  <disable_collisions link1="base_link" link2="shoulder_link" reason="Never" />
+  <disable_collisions link1="caster_front_link" link2="shoulder_link" reason="Never" />
+  <disable_collisions link1="caster_rear_link" link2="shoulder_link" reason="Never" />
+  <disable_collisions link1="ee_rack_body_link" link2="shoulder_link" reason="Never" />
+  <disable_collisions link1="left_wheel_link" link2="shoulder_link" reason="Never" />
+  <disable_collisions link1="lidar_link" link2="shoulder_link" reason="Never" />
+  <disable_collisions link1="right_wheel_link" link2="shoulder_link" reason="Never" />
+</robot>

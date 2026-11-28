@@ -1,0 +1,2606 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>보전 로봇 하드웨어 아키텍처</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+<style>
+html, body { margin: 0; }
+
+/* Layout: engineering drawing sheet — title block + legend, then one figure per claim (power, robot-internal signals, external comms), tables last */
+:root {
+  --bg: #eef1f2;
+  --paper: #ffffff;
+  --fg: #1a2127;
+  --muted: #58646d;
+  --rule: #c8d0d5;
+  --zone: #e6edf0;
+  --zone2: #eceff6;
+  --w-drive: #c0352b;
+  --w-logic: #a35f00;
+  --w-usb: #1c5ec3;
+  --w-serial: #08786d;
+  --w-io: #6e43b8;
+  --w-net: #4f6073;
+  --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1418; --paper: #161d22; --fg: #e3e8eb; --muted: #97a4ad; --rule: #2f3c45;
+    --zone: #1b252c; --zone2: #1d2230;
+    --w-drive: #ff7a6b; --w-logic: #f0a43a; --w-usb: #6ea8ff; --w-serial: #44cbbb; --w-io: #b897ff; --w-net: #9fb1c3;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1418; --paper: #161d22; --fg: #e3e8eb; --muted: #97a4ad; --rule: #2f3c45;
+  --zone: #1b252c; --zone2: #1d2230;
+  --w-drive: #ff7a6b; --w-logic: #f0a43a; --w-usb: #6ea8ff; --w-serial: #44cbbb; --w-io: #b897ff; --w-net: #9fb1c3;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.6; }
+.sheet { max-width: 1180px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 56px; display: grid; gap: 28px; }
+header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; }
+@media (max-width: 760px) { header { grid-template-columns: minmax(0, 1fr); } }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 6px; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.deck { margin: 0; color: var(--muted); max-width: 62ch; }
+.titleblock { border: 1.5px solid var(--fg); background: var(--paper); display: grid; grid-template-columns: auto auto; font-size: 12.5px; min-width: 0; }
+.titleblock div { padding: 5px 12px; border-bottom: 1px solid var(--rule); }
+.titleblock div:nth-child(odd) { color: var(--muted); border-right: 1px solid var(--rule); font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.04em; }
+.titleblock div:nth-last-child(-n+2) { border-bottom: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 12px 16px; background: var(--paper); border: 1px solid var(--rule); font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.legend svg { width: 34px; height: 12px; flex: none; }
+section { display: grid; gap: 10px; min-width: 0; }
+h2 { font-size: 18px; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 small { font-family: var(--mono); font-weight: 500; color: var(--muted); font-size: 12px; letter-spacing: 0.06em; margin-right: 8px; }
+figure { margin: 0; background: var(--paper); border: 1px solid var(--rule); min-width: 0; }
+.scroll { overflow-x: auto; padding: 12px; }
+.scroll svg { display: block; width: 100%; min-width: 880px; height: auto; color: var(--fg); }
+figcaption { border-top: 1px solid var(--rule); padding: 10px 16px; color: var(--muted); font-size: 13.5px; max-width: 100%; }
+figcaption b { color: var(--fg); font-weight: 600; }
+
+/* SVG parts */
+.box { fill: var(--paper); stroke: var(--fg); stroke-width: 1.2; }
+.box-d { fill: var(--paper); stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.tab { fill: var(--paper); stroke: var(--fg); stroke-width: 1; }
+.chip { fill: var(--zone); stroke: var(--rule); stroke-width: 1; }
+.zone { fill: var(--zone); }
+.zone2 { fill: var(--zone2); }
+.servo { fill: var(--paper); stroke: var(--w-serial); stroke-width: 2; }
+.t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+.t12 { fill: var(--fg); font-family: var(--sans); font-size: 12px; font-weight: 600; }
+.ts { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+.loc { fill: var(--muted); font-family: var(--sans); font-size: 10px; letter-spacing: 0.05em; }
+.tm { fill: var(--fg); font-family: var(--mono); font-size: 10px; }
+.tm11 { fill: var(--fg); font-family: var(--mono); font-size: 11.5px; }
+.tmm { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
+.mid { text-anchor: middle; }
+.rail { font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+.w { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.thin { stroke-width: 1.4; }
+.w-drive { stroke: var(--w-drive); } .w-logic { stroke: var(--w-logic); } .w-usb { stroke: var(--w-usb); }
+.w-serial { stroke: var(--w-serial); } .w-io { stroke: var(--w-io); } .w-net { stroke: var(--w-net); }
+.dash { stroke-dasharray: 6 4; }
+.harness { fill: none; stroke: var(--fg); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.pogo { fill: none; stroke: var(--fg); stroke-width: 2.5; }
+.link { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.l-drive { fill: var(--w-drive); } .l-logic { fill: var(--w-logic); } .l-usb { fill: var(--w-usb); }
+.l-serial { fill: var(--w-serial); } .l-io { fill: var(--w-io); } .l-net { fill: var(--w-net); }
+.lab { font-family: var(--mono); font-size: 10.5px; }
+.labk { font-family: var(--sans); font-size: 11px; }
+.dot { fill: var(--fg); }
+
+/* Tables */
+.tables { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .tables { grid-template-columns: minmax(0, 1fr); } }
+.tw { overflow-x: auto; background: var(--paper); border: 1px solid var(--rule); min-width: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; word-break: keep-all; overflow-wrap: break-word; }
+th { font-weight: 600; font-size: 12px; color: var(--muted); background: var(--zone); white-space: nowrap; }
+td.m { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.pending { background: var(--paper); border: 1px solid var(--rule); padding: 14px 18px; }
+.pending h2 { margin-bottom: 8px; }
+.pending ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.pending li { max-width: 80ch; }
+code { font-family: var(--mono); font-size: 0.9em; }
+
+.layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; } nav.toc { position: static !important; max-height: none !important; } }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); max-height: calc(100vh - 32px); overflow-y: auto;
+  font-size: 13px; padding: 12px 14px; background: var(--paper); border: 1px solid var(--rule); }
+nav.toc b { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; color: var(--muted); font-weight: 500; margin-bottom: 6px; }
+nav.toc a { display: block; color: var(--muted); text-decoration: none; padding: 2px 0; line-height: 1.45; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--fg); }
+nav.toc a.l3 { padding-left: 12px; font-size: 12.5px; }
+nav.toc a span { font-family: var(--mono); font-size: 11px; margin-right: 6px; }
+main.doc { min-width: 0; }
+main.doc > *:first-child { margin-top: 0; }
+main.doc h2 { font-size: 21px; line-height: 1.35; margin: 44px 0 12px; padding-top: 12px; border-top: 1.5px solid var(--fg); text-wrap: balance; }
+main.doc h3 { font-size: 16.5px; line-height: 1.4; margin: 28px 0 8px; text-wrap: balance; }
+main.doc h2 small, main.doc h3 small { font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); letter-spacing: 0.06em; margin-right: 10px; }
+main.doc p, main.doc li { max-width: 74ch; }
+main.doc p { margin: 8px 0; }
+main.doc ul, main.doc ol { padding-left: 20px; margin: 8px 0; }
+main.doc li { margin: 3px 0; }
+main.doc li > ul { margin: 2px 0; }
+main.doc strong { font-weight: 600; }
+main.doc code { font-family: var(--mono); font-size: 0.86em; background: var(--zone); padding: 1px 5px; border-radius: 3px; }
+main.doc pre { background: var(--paper); border: 1px solid var(--rule); padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; margin: 12px 0; }
+main.doc pre code { background: none; padding: 0; font-size: 12.5px; }
+main.doc .tw { margin: 12px 0; }
+main.doc figure { margin: 16px 0; }
+.mmd .scroll { background: #ffffff; }
+.mmd .scroll svg { display: block; height: auto; margin: 0 auto; }
+:root[data-theme="dark"] .mmd .scroll { border-bottom: 1px solid var(--rule); }
+.end { text-anchor: end; }
+.l-fg { fill: var(--fg); }
+.w-fg { stroke: var(--fg); }
+main.doc .legend { margin: 0 0 8px; }
+
+</style>
+</head>
+<body>
+<div class="sheet">
+<header>
+  <div>
+    <h1>하드웨어 아키텍처</h1>
+    <p class="deck">직접 만든 차체 + SO-101 + 비트 교환식 ATC로 이루어진 로봇과 모형 설비의 연산·센서·전원·안전 구성, 그리고 서버·관제·트윈·학습 파트와 주고받는 계약을 정리했습니다.</p>
+  </div>
+  <div class="titleblock" aria-label="문서 정보"><div>문서</div><div>ARCH-HW L0~L2</div><div>범위</div><div>로봇 + 모형 설비 + 시연 배치</div><div>짝 문서</div><div>software-architecture.html</div><div>개정</div><div>E · 2026-10-22</div></div>
+</header>
+<div class="legend" aria-label="선 종류 범례"><span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-drive"/></svg>구동 전원 (3S 팩)</span><span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-logic"/></svg>로직 전원 (보조배터리 5V)</span><span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-usb"/></svg>USB</span><span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-serial"/></svg>시리얼 (UART·TTL)</span><span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-io"/></svg>GPIO·I2C·PWM·엔코더</span><span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-net"/></svg>네트워크 (유선)</span><span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-net dash"/></svg>무선·조건부·시연 경로 밖</span></div>
+<div class="layout">
+  <nav class="toc" aria-label="목차"><b>목차</b><a class="l2" href="#s0"><span>0</span>이 문서의 범위</a><a class="l2" href="#s1"><span>1</span>설계 원칙</a><a class="l2" href="#s2"><span>2</span>전체 구성도</a><a class="l2" href="#s3"><span>3</span>연산·제어 장치 배치</a><a class="l3" href="#s3-1"><span>3-1</span>장치와 역할</a><a class="l3" href="#s3-2"><span>3-2</span>MCU 역할 원칙</a><a class="l2" href="#s4"><span>4</span>센서·구동기 연결</a><a class="l3" href="#s4-1"><span>4-1</span>로봇 센서·구동기</a><a class="l3" href="#s4-2"><span>4-2</span>USB 배치와 허브를 쓰는 이유</a><a class="l3" href="#s4-3"><span>4-3</span>모형 설비 (NEMA17 리드 스크류 이송축 · NUCLEO #1 · 설비 가속도계)</a><a class="l2" href="#s5"><span>5</span>비트 교환식 ATC와 드라이버 헤드 (D7 제안)</a><a class="l3" href="#s5-1"><span>5-1</span>구조와 CNC ATC 대응</a><a class="l3" href="#s5-2"><span>5-2</span>드라이버 헤드와 주축</a><a class="l3" href="#s5-3"><span>5-3</span>비트 랙·포크·툴 세터</a><a class="l3" href="#s5-4"><span>5-4</span>교환 순서</a><a class="l3" href="#s5-5"><span>5-5</span>대비책과 요구사항 영향</a><a class="l2" href="#s6"><span>6</span>전원과 안전</a><a class="l3" href="#s6-1"><span>6-1</span>전원 계통</a><a class="l3" href="#s6-2"><span>6-2</span>정지와 차단 (하드웨어 비상정지 없음)</a><a class="l3" href="#s6-3"><span>6-3</span>계층별 안전 동작</a><a class="l3" href="#s6-4"><span>6-4</span>전력 예산 (실측으로 채울 표)</a><a class="l2" href="#s7"><span>7</span>MCU 통신 (NUCLEO ↔ Pi 5 · 게이트웨이)</a><a class="l3" href="#s7-1"><span>7-1</span>시리얼 프레임 형식</a><a class="l3" href="#s7-2"><span>7-2</span>메시지 ID 표 (초안)</a><a class="l3" href="#s7-3"><span>7-3</span>NUCLEO 공통 동작</a><a class="l2" href="#s8"><span>8</span>로봇 컴퓨터 소프트웨어 구성 (ROS 2 노드)</a><a class="l2" href="#s9"><span>9</span>타 파트와의 인터페이스 (계약)</a><a class="l3" href="#s9-1"><span>9-1</span>시연 배포와 네트워크</a><a class="l3" href="#s9-2"><span>9-2</span>판단 계층</a><a class="l3" href="#s9-3"><span>9-3</span>서버·관제: MQTT</a><a class="l3" href="#s9-4"><span>9-4</span>영상·근거 이미지 (HTTP)</a><a class="l3" href="#s9-5"><span>9-5</span>디지털 트윈 파트</a><a class="l3" href="#s9-6"><span>9-6</span>AI·학습 파트 (조건부, D6)</a><a class="l3" href="#s9-7"><span>9-7</span>네트워크가 끊겼을 때</a><a class="l3" href="#s9-8"><span>9-8</span>인터페이스 관리 규칙</a><a class="l3" href="#s9-9"><span>9-9</span>파트별 주고받는 것 요약</a><a class="l2" href="#s10"><span>10</span>물리 배치</a><a class="l2" href="#s11"><span>11</span>조립·시험 순서 (bring-up)</a><a class="l3" href="#s11-1"><span>11-1</span>순서</a><a class="l3" href="#s11-2"><span>11-2</span>차체 A/B 실험</a><a class="l2" href="#s12"><span>12</span>먼저 확인·결정할 사항</a><a class="l2" href="#s13"><span>13</span>2차 확장 지점</a></nav>
+  <main class="doc">
+<h2 id="s0"><small>0</small>이 문서의 범위</h2>
+<ul>
+<li><strong>다루는 것:</strong> 로봇에 실리는 모든 하드웨어와 그 위의 로봇 컴퓨터 소프트웨어 구성(ISA-95 기준 L0 현장 기기 ~ L2 감시 제어), 비트 교환식 ATC와 드라이버 헤드, 모형 설비의 하드웨어(NUCLEO #1·스텝 드라이버·원점 스위치·설비 가속도계 2개), 그리고 <strong>다른 파트와 주고받는 인터페이스(계약)</strong></li>
+<li><strong>다루지 않는 것:</strong> 서버 내부 구조, 관제 웹 화면, 설비 게이트웨이의 신호 처리 내부, 학습 파이프라인 내부. 이들과 <strong>맞닿는 경계만</strong> 9장에 정의합니다.</li>
+<li><strong>결정 번호:</strong> 이 문서는 D2(차체 구동부), D3(연산 배치·네트워크), D7(도구 교체 방식), D9(설비 구성)의 제안을 담습니다. 팀이 결정하면 그에 맞춰 고칩니다.</li>
+<li><strong>수치:</strong> 성능 목표 수치는 아직 정하지 않습니다(D1). 측정해서 채울 값은 <strong>"실측"</strong>, CAD로 정할 값은 <strong>"CAD"</strong>로 표시합니다.</li>
+<li><strong>조명:</strong> 이 문서는 <strong>일반 조명 공장</strong>을 기준으로 합니다. 팀 문서 NFR-03은 아직 다크팩토리 조명이므로 <strong>팀 문서와 조율이 필요합니다.</strong> 비트 장착 확인은 툴 세터(스위치)로 하므로 조명과 무관합니다.</li>
+<li><strong>개정 E에서 바뀐 것:</strong><ul>
+<li><strong>모형 설비를 리드 스크류 이송축으로 바꿨습니다.</strong> NEMA17 + 모터 브래킷 + 리드 스크류 + 필로우 블록 A·B + 알루미늄 이송 블록이 왕복합니다. 불균형 원판은 없앴습니다(4-3).</li>
+<li><strong>주 이상은 모터 브래킷 볼트 풀림입니다.</strong> 체결부 3곳은 모터 브래킷(<code>HEX3</code>), 필로우 블록 A(<code>SKT7</code>), 필로우 블록 B(<code>PH2</code>)입니다(4-3).</li>
+<li>가속도계 자리: <strong>S_A = 모터 브래킷 세로판 위쪽, S_B = 필로우 블록 B 하우징 윗면</strong>(4-3, <code>docs/vibration-measurement.md</code>).</li>
+<li><strong>원점 스위치를 더했습니다.</strong> 이송 블록 위치를 스텝 수로 세려면 기준점이 필요합니다. 툴 세터와 같은 마이크로스위치이고 NUCLEO #1에 붙습니다(4-3).</li>
+<li>설비 메시지: <code>EQ_CTRL</code>·<code>EQ_POS</code>를 더하고, <code>EQ_CMD</code>에 원점·왕복·주차, <code>EQ_BLOCK</code>에 운동 상태·방향을 넣었습니다(7-2).</li>
+<li><strong>서버가 설비를 멈추고 다시 돌리는 길을 정했습니다.</strong> MQTT <code>mm/v1/equipment/{equipmentId}/cmd</code> → 게이트웨이 → <code>EQ_CTRL</code>·<code>EQ_CMD</code>입니다. 정비 지시는 설비가 멈춘 것을 확인한 뒤에만 나갑니다(9-3).</li>
+</ul>
+</li>
+<li><strong>개정 D에서 바뀐 것:</strong><ul>
+<li><strong>하드웨어 비상정지 회로를 뺐습니다.</strong> 비상정지 버튼, 릴레이 K1·K2·K3, 리셋 버튼, 메인 스위치, SW 차단 MOSFET, 상태 읽기용 PC817이 없습니다(6-2).</li>
+<li><strong>퓨즈를 뺐습니다.</strong> 팩 보호는 BMS가 맡습니다. 구동 경로는 팩(셀 + BMS) ═ XT30 ═ INA226 → 부하이고, 켜고 끄기는 XT30 연결·분리입니다(6-1).</li>
+<li>정지는 MCU·서보 자체 보호 + 소프트웨어 정지(관제 정지 버튼 → 모드 <code>STOP</code>)로 합니다. 최후 수단은 XT30 분리입니다(6-2, 6-3).</li>
+<li>주축은 <strong>다회전 스텝 모드를 우선</strong>합니다. 명령이 끊겨도 정한 회전수에서 멈추기 때문입니다(5-2).</li>
+<li>Pi 5 GPIO는 툴 세터 입력 하나뿐입니다(4-1).</li>
+</ul>
+</li>
+<li><strong>개정 C에서 바뀐 것:</strong><ul>
+<li>자동 공구 교환기(포고 핀 + 바요넷)와 도구 모듈 2종을 없앴습니다. 손끝은 드라이버 헤드 하나로 고정하고, <strong>비트만</strong> 차체 위 비트 랙에서 바꿉니다(<strong>비트 교환식 ATC</strong>, 5장).</li>
+<li>SO-101 서보는 5개(ID 1~5)입니다. 그리퍼를 떼어 냈고(떼어 낸 서보는 예비), <strong>5번 관절 = 주축</strong>입니다(5-2).</li>
+<li>비트 식별은 포켓 표, 장착 확인은 <strong>툴 세터</strong> 길이 측정으로 합니다(5-3).</li>
+<li>모형 설비: 엔코더 DC 모터 대신 <strong>NEMA17 스텝 모터</strong>, 체결부 3곳(M4 볼트 3종), 가속도계 2개(4-3, 7-2). (회전체 구성은 개정 E에서 이송축으로 바꿨습니다.)</li>
+<li>전원: 로직 = <strong>보조배터리</strong>, 구동 = <strong>3S 18650 팩 3개</strong>(바퀴 A, 바퀴 B, 팔)(6장). (개정 C의 릴레이 비상정지 회로는 개정 D에서 뺐습니다.)</li>
+<li>손목에 전기 부품이 없습니다. 새 GPIO 입력은 툴 세터 스위치 하나입니다(4-1).</li>
+</ul>
+</li>
+</ul>
+<h2 id="s1"><small>1</small>설계 원칙</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>원칙</th>
+<th>이 문서에서의 적용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>빠른 일은 아래, 느린 일은 위</strong></td>
+<td>µs~ms 제어는 MCU와 서보 안, 10~100ms는 Pi 5, 초 단위 이상의 업무 판단은 서버(관제 PC)</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>경계에서 통신 방식을 바꾼다</strong></td>
+<td>로봇 안은 ROS 2(DDS는 로봇 밖으로 내보내지 않음), MCU와는 USB 시리얼, 로봇 밖은 MQTT·HTTP</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>위가 죽어도 아래는 안전하다</strong></td>
+<td>NUCLEO는 명령이 끊기면 스스로 정지, 서보는 토크 제한·과부하 보호를 스스로 수행, 주축은 정한 회전수에서 멈춤. 그 위에 소프트웨어 정지, 최후 수단은 XT30 분리(6-2)</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>버스·장치마다 주인은 하나</strong></td>
+<td>서보 버스(팔 관절 1~5)는 버스 드라이버 하나, NUCLEO와 카메라도 각각 한 노드만 연다. 다른 프로그램은 ROS 2 토픽으로 붙는다</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>설정은 위에서 내려준다</strong></td>
+<td>보정값·비트 표 파일은 Pi 5의 설정 파일(git 관리)에서 읽어 MCU·서보로 전달. 트윈도 같은 파일과 같은 URDF를 읽는다</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>판단은 정보를 다 가진 가장 낮은 계층에서</strong></td>
+<td>판단마다 주인은 하나. 마감 시간이 짧은 판단일수록 아래(9-2)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s2"><small>2</small>전체 구성도</h2>
+<figure><div class="scroll"><svg viewBox="0 0 1120 575" role="img" aria-label="Raspberry Pi 5를 중심으로 손목 카메라·C920·서보 어댑터는 USB 직결, 라이다와 NUCLEO #2는 USB 허브, IMU는 GPIO UART, INA226 세 개는 I2C, 툴 세터는 GPIO 입력(GPIO는 이것 하나)에 연결되고, 서보 버스에는 팔 서보 1~5만 있으며 5번이 드라이버 헤드를 돌리는 주축인 신호 배선도">
+  <defs>
+    <marker id="s-io" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-io"/></marker>
+  </defs>
+
+  <!-- Wi-Fi -->
+  <rect x="440" y="14" width="240" height="36" class="box-d"/>
+  <text x="560" y="37" class="t12 mid">전용 공유기 Wi-Fi → 로봇 밖 통신</text>
+  <line x1="560" y1="50" x2="560" y2="80" class="w w-net dash"/>
+
+  <!-- Pi 5 and its ports -->
+  <rect x="40" y="80" width="1050" height="95" class="box"/>
+  <text x="52" y="97" class="loc">상판</text>
+  <text x="52" y="117" class="t">Raspberry Pi 5 · Ubuntu Server 24.04 · ROS 2 Jazzy</text>
+  <text x="52" y="136" class="ts">드라이버 · 위치 추정/주행 · 버스 드라이버(서보 버스 단독 소유) · 비트 관리자 · 임무 실행 · 안전 감시 · 전원 감시 · MQTT 브리지 · 기록</text>
+  <rect x="61" y="164" width="84" height="22" class="tab"/><text x="103" y="179" class="tm mid">USB2 ②</text>
+  <rect x="178" y="164" width="84" height="22" class="tab"/><text x="220" y="179" class="tm mid">GPIO UART</text>
+  <rect x="290" y="164" width="84" height="22" class="tab"/><text x="332" y="179" class="tm mid">I2C</text>
+  <rect x="402" y="164" width="84" height="22" class="tab"/><text x="444" y="179" class="tm mid">GPIO 입력</text>
+  <rect x="773" y="164" width="84" height="22" class="tab"/><text x="815" y="179" class="tm mid">USB3 ②</text>
+  <rect x="890" y="164" width="84" height="22" class="tab"/><text x="932" y="179" class="tm mid">USB2 ①</text>
+  <rect x="1000" y="164" width="84" height="22" class="tab"/><text x="1042" y="179" class="tm mid">USB3 ①</text>
+
+  <!-- port to device links -->
+  <line x1="103" y1="186" x2="103" y2="255" class="w w-usb"/>
+  <text x="109" y="218" class="lab l-usb">USB 2</text>
+  <line x1="220" y1="186" x2="220" y2="255" class="w w-serial"/>
+  <text x="226" y="218" class="lab l-serial">UART</text>
+  <text x="226" y="232" class="lab l-serial">115,200bps</text>
+  <line x1="332" y1="186" x2="332" y2="255" class="w w-io"/>
+  <text x="338" y="218" class="lab l-io">I2C</text>
+  <text x="338" y="232" class="labk l-io">주소 3개</text>
+  <line x1="444" y1="255" x2="444" y2="189" class="w w-io" marker-end="url(#s-io)"/>
+  <text x="450" y="218" class="labk l-io">풀업 · 눌리면 LOW</text>
+  <line x1="815" y1="186" x2="815" y2="255" class="w w-usb"/>
+  <text x="821" y="218" class="lab l-usb">USB 3</text>
+  <line x1="932" y1="186" x2="932" y2="255" class="w w-usb"/>
+  <text x="938" y="218" class="lab l-usb">USB 2</text>
+  <text x="938" y="232" class="lab l-usb">MJPEG 720p</text>
+  <line x1="1042" y1="186" x2="1042" y2="255" class="w w-usb"/>
+  <text x="1048" y="218" class="lab l-usb">USB 3</text>
+  <text x="1048" y="232" class="labk l-usb">D405 기준</text>
+
+  <!-- row 2 devices -->
+  <rect x="48" y="255" width="110" height="60" class="box"/>
+  <text x="58" y="271" class="loc">상판</text><text x="58" y="289" class="t">서보 어댑터</text><text x="58" y="305" class="ts">USB ↔ TTL 버스</text>
+  <rect x="170" y="255" width="100" height="60" class="box"/>
+  <text x="180" y="271" class="loc">하부</text><text x="180" y="289" class="t">BNO055</text><text x="180" y="305" class="ts">IMU · 자이로 z</text>
+  <rect x="282" y="255" width="100" height="60" class="box"/>
+  <text x="292" y="271" class="loc">하부</text><text x="292" y="289" class="t">INA226 ×3</text><text x="292" y="305" class="ts">팩 A·B·C</text>
+  <rect x="394" y="255" width="100" height="60" class="box"/>
+  <text x="404" y="271" class="loc">상판 · 랙 옆</text><text x="404" y="289" class="t">툴 세터</text><text x="404" y="305" class="ts">마이크로스위치</text>
+  <rect x="760" y="255" width="110" height="60" class="box"/>
+  <text x="770" y="271" class="loc">상판</text><text x="770" y="289" class="t">USB 3.0 허브</text><text x="770" y="305" class="ts">외부 5V 전원</text>
+  <rect x="882" y="255" width="100" height="60" class="box"/>
+  <text x="892" y="271" class="loc">마스트</text><text x="892" y="289" class="t">C920 Pro</text><text x="892" y="305" class="ts">머리 카메라</text>
+  <rect x="994" y="255" width="96" height="60" class="box"/>
+  <text x="1004" y="271" class="loc">4번 링크</text><text x="1004" y="289" class="t">손목 카메라</text><text x="1004" y="305" class="ts">D405 또는 ELP</text>
+
+  <!-- hub bus -->
+  <line x1="815" y1="315" x2="815" y2="350" class="w w-usb"/>
+  <polyline points="700,385 700,350 900,350 900,385" class="w w-usb"/>
+  <circle cx="815" cy="350" r="3.5" class="dot"/>
+  <text x="826" y="343" class="labk l-usb">허브 하위 USB 2</text>
+
+  <!-- row 3 and row 4: hub devices, wheel base -->
+  <rect x="640" y="385" width="120" height="60" class="box"/>
+  <text x="650" y="401" class="loc">상판</text>
+  <text x="650" y="419" class="t">USB-UART</text>
+  <text x="650" y="435" class="ts">3Mbps 지원</text>
+  <rect x="830" y="385" width="140" height="60" class="box"/>
+  <text x="840" y="401" class="loc">하부</text>
+  <text x="840" y="419" class="t">NUCLEO #2 · 차체</text>
+  <text x="840" y="435" class="tm">VCP 921,600bps</text>
+  <line x1="700" y1="445" x2="700" y2="495" class="w w-serial"/>
+  <text x="706" y="465" class="lab l-serial">UART 3.3V</text>
+  <text x="706" y="481" class="lab l-serial">3Mbps</text>
+  <line x1="900" y1="445" x2="900" y2="495" class="w w-io"/>
+  <text x="906" y="465" class="labk l-io">PWM · 엔코더</text>
+  <text x="906" y="481" class="labk l-io">타이머 엔코더 모드</text>
+  <rect x="640" y="495" width="120" height="60" class="box"/>
+  <text x="650" y="511" class="loc">상판 전방 하단</text>
+  <text x="650" y="529" class="t">CygLiDAR D2</text>
+  <text x="650" y="545" class="ts">2D 120° · 3D 2m</text>
+  <rect x="830" y="495" width="140" height="60" class="box"/>
+  <text x="840" y="511" class="loc">하부</text>
+  <text x="840" y="529" class="t">바퀴 구동 ×2</text>
+  <text x="840" y="545" class="ts">모터 드라이버 + 엔코더</text>
+
+  <!-- servo bus: adapter -> arm servos 1..5, joint 5 = spindle -->
+  <polyline points="103,315 103,440 145,440" class="w w-serial"/>
+  <text x="111" y="347" class="lab l-serial">TTL 반이중 1Mbps</text>
+  <text x="111" y="361" class="labk l-serial">데이지 체인 · 전원 3S 직결</text>
+  <line x1="175" y1="440" x2="210" y2="440" class="w w-serial"/>
+  <line x1="240" y1="440" x2="275" y2="440" class="w w-serial"/>
+  <line x1="305" y1="440" x2="340" y2="440" class="w w-serial"/>
+  <line x1="370" y1="440" x2="405" y2="440" class="w w-serial"/>
+  <circle cx="160" cy="440" r="15" class="servo"/><text x="160" y="444" class="tm11 mid">1</text>
+  <circle cx="225" cy="440" r="15" class="servo"/><text x="225" y="444" class="tm11 mid">2</text>
+  <circle cx="290" cy="440" r="15" class="servo"/><text x="290" y="444" class="tm11 mid">3</text>
+  <circle cx="355" cy="440" r="15" class="servo"/><text x="355" y="444" class="tm11 mid">4</text>
+  <circle cx="420" cy="440" r="15" class="servo"/><text x="420" y="444" class="tm11 mid">5</text>
+  <text x="160" y="477" class="ts mid">어깨 회전</text>
+  <text x="225" y="477" class="ts mid">어깨 들기</text>
+  <text x="290" y="477" class="ts mid">팔꿈치</text>
+  <text x="355" y="477" class="ts mid">손목 굽힘</text>
+  <text x="355" y="493" class="ts mid">카메라 고정</text>
+  <text x="420" y="477" class="ts mid">손목 회전</text>
+  <text x="420" y="493" class="ts mid">= 주축</text>
+  <text x="150" y="518" class="loc">팔 · SO-101 서보 5개 · STS3215 · ID 1~5 · 그리퍼 없음</text>
+  <line x1="435" y1="440" x2="465" y2="440" class="link"/>
+  <rect x="465" y="410" width="130" height="60" class="box"/>
+  <text x="475" y="426" class="loc">5번 출력 혼</text>
+  <text x="475" y="444" class="t">드라이버 헤드</text>
+  <text x="475" y="460" class="ts">비트 홀더 · 같은 축</text>
+  <text x="48" y="556" class="ts">팔을 따라 가는 선은 서보 버스와 손목 카메라 USB(4번 링크까지)뿐 · 손목에는 전기 부품이 없음</text>
+</svg></div><figcaption><b>로봇 내부 신호 배선.</b> 카메라 두 대와 서보 어댑터는 Pi 5에 직결하고, 라이다와 NUCLEO #2는 외부 전원 허브로 묶습니다. 서보 버스에는 팔 서보 1~5만 있고 5번이 드라이버 헤드를 돌리는 주축입니다. GPIO는 툴 세터 입력 하나, I2C는 INA226 3개입니다.</figcaption></figure>
+<h2 id="s3"><small>3</small>연산·제어 장치 배치</h2>
+<h3 id="s3-1"><small>3-1</small>장치와 역할</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>장치</th>
+<th>위치</th>
+<th>역할</th>
+<th>상위 연결</th>
+<th>비고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Raspberry Pi 5 (8GB)</strong></td>
+<td>로봇 상판</td>
+<td>로봇 컴퓨터. 센서 드라이버, 주행, 팔·주축 제어(서보 버스), 비트 교환, 임무 실행, 외부 통신</td>
+<td>Wi-Fi(전용 공유기)</td>
+<td>액티브 쿨러 필수. 전원은 보조배터리 USB-C PD(6-1). OS는 <strong>Ubuntu Server 24.04(64비트)</strong>: ROS 2 Jazzy가 공식 바이너리를 제공하는 1순위 지원 OS. Raspberry Pi OS는 ROS 2를 직접 빌드하거나 Docker로 돌려야 함</td>
+</tr>
+<tr>
+<td><strong>NUCLEO #2</strong> (F103RB)</td>
+<td>로봇 하부</td>
+<td><strong>차체</strong>: 바퀴 속도 PI 루프, 엔코더 하드웨어 카운트(타이머 엔코더 모드 + 입력 필터)와 측정 시각, 명령 타임아웃 정지, 스톨·과전류 보호</td>
+<td>USB(ST-LINK 가상 COM) → 허브</td>
+<td>펌웨어는 STM32CubeIDE + HAL로 직접 작성. <code>/odom</code> 적분은 Pi에서 함(8장)</td>
+</tr>
+<tr>
+<td><strong>NUCLEO #1</strong> (F103RB)</td>
+<td>모형 설비 옆(로봇 밖)</td>
+<td><strong>모형 설비</strong>: 스텝 펄스 생성(타이머 출력)·가감속, 원점 잡기·왕복(스텝 수로 위치 셈), 가속도계 2개 FIFO 샘플링 + 측정 시각, 블록 프레임 전송</td>
+<td>USB → 관제 PC(설비 게이트웨이)</td>
+<td>4-3 참고</td>
+</tr>
+<tr>
+<td>서보 내부 MCU (STS3215)</td>
+<td>팔 관절 5개(5번 = 주축)</td>
+<td>위치·속도 루프, 토크 제한, 과부하·과열 보호</td>
+<td>TTL 버스 → 서보 어댑터 → Pi 5</td>
+<td><strong>손끝(드라이버 헤드)에는 전기 부품이 없습니다.</strong> 비트는 5번 관절이 돌립니다(5장)</td>
+</tr>
+<tr>
+<td>WB55RG, WL55JC1 (개인 보유)</td>
+<td>예비</td>
+<td>고장 시 대체. WB55RG는 BLE 대안 후보</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s3-2"><small>3-2</small>MCU 역할 원칙</h3>
+<ul>
+<li><strong>MCU를 두는 이유 세 가지:</strong> <strong>제때</strong>(정해진 주기를 지키는 결정성), <strong>직접</strong>(타이머 엔코더 모드 같은 전용 주변장치), <strong>혼자서도</strong>(Pi가 멈춰도 스스로 정지하는 고장 격리). RTOS는 이 중 "제때"만 해결하므로 Pi에 RTOS를 올리는 것으로 대신할 수 없습니다.</li>
+<li><strong>MCU가 하는 일:</strong> 빠른 루프, 신호 입출력과 측정 시각 기록, 즉시 보호(래치), 명령이 끊기면 정지(통신 워치독·IWDG·기본값 정지), 단순한 상태 기계(7-3).</li>
+<li><strong>MCU가 하지 않는 일:</strong> 판단·계획·인식.</li>
+<li><strong>하드웨어 비상정지가 없으므로(개정 D)</strong> MCU의 명령 타임아웃 정지가 Pi가 멈췄을 때의 첫 번째 정지 수단입니다.</li>
+</ul>
+<h2 id="s4"><small>4</small>센서·구동기 연결</h2>
+<h3 id="s4-1"><small>4-1</small>로봇 센서·구동기</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>장치</th>
+<th>인터페이스</th>
+<th>연결 대상</th>
+<th>주기</th>
+<th>전원</th>
+<th>ROS 2 토픽(초안)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CygLiDAR D2</td>
+<td>UART 3.3V, 3Mbps(기본값)</td>
+<td>USB-UART 변환기 → 허브</td>
+<td>15Hz(2D/3D 교대 시 각각 낮아짐)</td>
+<td>5V 0.5A(허브)</td>
+<td><code>/scan</code>, <code>/lidar/points</code></td>
+</tr>
+<tr>
+<td>손목 카메라 RealSense D405, <strong>4번 관절 링크에 고정</strong></td>
+<td>USB 3</td>
+<td><strong>Pi 5 USB3 ① 포트에 직접</strong></td>
+<td>30fps</td>
+<td>USB 버스 전원</td>
+<td><code>/wrist/color/image_raw</code>(D405면 <code>/wrist/depth/image_rect_raw</code> 추가)</td>
+</tr>
+<tr>
+<td>Logitech C920 Pro</td>
+<td>USB 2.0(UVC, MJPEG)</td>
+<td><strong>Pi 5 USB2 ① 포트에 직접</strong></td>
+<td>30fps(720p)</td>
+<td>USB 버스 전원</td>
+<td><code>/head/image_raw</code></td>
+</tr>
+<tr>
+<td>BNO055 IMU</td>
+<td><strong>UART</strong>(I2C 대신)</td>
+<td>Pi 5 GPIO UART</td>
+<td>100Hz</td>
+<td>3.3V</td>
+<td><code>/imu/data</code></td>
+</tr>
+<tr>
+<td>SO-101 팔 서보 ×5 (ID 1~5, <strong>5번 = 주축, 연속 회전 모드 고정</strong>)</td>
+<td>TTL 반이중 시리얼 1Mbps(LeRobot 기본값)</td>
+<td>서보 어댑터(USB) → <strong>Pi 5 USB2 ② 포트에 직접</strong></td>
+<td>50~100Hz 읽기/쓰기</td>
+<td><strong>팩 C</strong>(3S 직결)</td>
+<td><code>/joint_states</code></td>
+</tr>
+<tr>
+<td>툴 세터 스위치 (마이크로스위치)</td>
+<td>디지털 입력(풀업, 눌리면 LOW)</td>
+<td>Pi 5 GPIO 입력</td>
+<td>변화 시</td>
+<td>3.3V</td>
+<td><code>/tool_setter/contact</code></td>
+</tr>
+<tr>
+<td>INA226 ×3 (팩 A·B·C)</td>
+<td>I2C(주소 3개)</td>
+<td>Pi 5 I2C</td>
+<td>주기 읽기</td>
+<td>3.3V</td>
+<td><code>/power/packs</code></td>
+</tr>
+<tr>
+<td>바퀴 모터·엔코더</td>
+<td>PWM + 직교 엔코더</td>
+<td>NUCLEO #2</td>
+<td>제어 1kHz, 보고 100Hz</td>
+<td>팩 A·B</td>
+<td><code>/odom/wheel</code> → EKF → <code>/odom</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>IMU 사용 범위:</strong> EKF에는 <strong>자이로 z축(회전 속도)만</strong> 넣습니다. 자력계는 모터·철제 프레임·전류 때문에 실내에서 믿을 수 없으므로, BNO055를 자력계를 쓰지 않는 IMU 융합 모드로 설정합니다. 가속도는 기울기·충돌 감지에만 씁니다. IMU는 회전 중심 가까이 단단한 판 위에 두고, 모터·전력선·Pi 5(열)와 떨어뜨립니다. BNO055는 모형 설비의 진동 측정에는 쓰지 않습니다(4-3).</p>
+<p><strong>BNO055를 UART로 연결하는 이유:</strong> BNO055는 I2C 통신 중 클럭을 붙잡아 두는 동작(클럭 스트레칭)을 쓰는데, 라즈베리파이 I2C와 궁합이 나쁜 사례가 많습니다. UART 모드가 안전합니다. I2C 버스에는 INA226만 둡니다.</p>
+<p><strong>구동 전원 상태는 INA226으로 봅니다:</strong> 팩마다 전압을 읽으므로, 팩이 빠지거나 BMS가 끊으면 Pi가 바로 압니다. 개정 C의 PC817 상태 입력은 뺐습니다(개정 D).</p>
+<h3 id="s4-2"><small>4-2</small>USB 배치와 허브를 쓰는 이유</h3>
+<p>Pi 5의 USB 포트는 4개인데 연결할 USB 장치가 5개입니다(손목 카메라, C920, 서보 어댑터, D2용 USB-UART, NUCLEO #2). 또 Pi 5는 5V 5A 전원임을 확인하지 못하면 USB 전체 전류를 낮게 제한합니다. 보조배터리 전원에서는 <code>config.txt</code>에 <code>usb_max_current_enable=1</code>을 설정하고, <strong>전원 시험</strong>(11장)에서 저전압·USB 전류 제한 경고가 없는지 확인합니다. 보조배터리는 여러 포트를 동시에 쓰면 출력이 합계 5V 3A(15W)로 줄어듭니다(6-1). 그래서 다음과 같이 나눕니다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pi 5 포트</th>
+<th>연결</th>
+<th>이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>USB3 ①</td>
+<td>손목 카메라(D405)</td>
+<td>대역폭이 가장 큼</td>
+</tr>
+<tr>
+<td>USB2 ①</td>
+<td>C920 Pro</td>
+<td>영상이 다른 장치와 대역폭을 나누지 않게</td>
+</tr>
+<tr>
+<td>USB2 ②</td>
+<td>서보 버스 어댑터</td>
+<td>팔 제어(관절 1~5) 통신의 지연을 줄이려고 직접 연결</td>
+</tr>
+<tr>
+<td>USB3 ②</td>
+<td><strong>외부 전원 USB 허브</strong>(보조배터리 USB-A에서 전원) → D2(USB-UART), NUCLEO #2, 나머지는 여유</td>
+<td>전류를 허브 전원에서 받음</td>
+</tr>
+</tbody>
+</table></div>
+<p>장치 이름은 udev 규칙으로 고정합니다(예: <code>/dev/servo_bus</code>, <code>/dev/base_mcu</code>, <code>/dev/lidar</code>). 꽂는 순서가 바뀌어도 노드 설정이 그대로 맞습니다.</p>
+<h3 id="s4-3"><small>4-3</small>모형 설비 (NEMA17 리드 스크류 이송축 · NUCLEO #1 · 설비 가속도계)</h3>
+<p>시연 시나리오는 모형 설비에서 시작합니다. 볼트가 풀리면 진동이 바뀌고, 이 변화가 이상 점수로 잡혀 서버가 로봇에게 점검을 지시합니다(FR-01~03, D9). 이 문서에서는 설비의 하드웨어만 정합니다. 진동 분석(FFT·특징값·이상 점수)은 관제 PC의 설비 게이트웨이가 맡고, 센서 자리·측정 규격·이상 시나리오는 <code>docs/vibration-measurement.md</code>에 있습니다.</p>
+<p><strong>설비 구성 (개정 E)</strong></p>
+<pre><code>NEMA17 ─ 모터 브래킷 ─ 커플링 ─ 리드 스크류 ─ 필로우 블록 A ··· 이송 블록(왕복) ··· 필로우 블록 B
+          (S_A: 세로판 위쪽)                         ▲                                  (S_B: 하우징 윗면)
+                                                원점 스위치(모터 쪽 이송 끝, 베이스에 고정)
+(모두 베이스판 위 · 방향 + = 모터에서 멀어지는 쪽)
+</code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>부분</th>
+<th>구성</th>
+<th>이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>구동</td>
+<td>NEMA17 스텝 모터 + 보유 스텝 드라이버(STEP/DIR/EN) + L자 모터 브래킷</td>
+<td>명령 스텝 속도 = 실제 축 회전 속도. 회전 센서 없이 <strong>차수 분석</strong>(주파수 축을 1X, 2X…처럼 회전수의 배수로 보는 방법)이 가능(탈조가 없을 때)</td>
+</tr>
+<tr>
+<td>이송부 (보유)</td>
+<td>리드 스크류 + 너트 + 알루미늄 이송 블록, 필로우 블록 A·B(베어링 내장), 커플링</td>
+<td>실제 공장의 이송축(볼 스크류 + 서보)과 같은 구조. 축 회전 = 이송 속도 ÷ 리드</td>
+</tr>
+<tr>
+<td>이송 블록 회전 막기</td>
+<td>가이드 봉·레일(받은 구성 확인), 없으면 베이스 위 미끄럼 면</td>
+<td>막지 않으면 블록이 나사와 같이 돌아 이송이 안 됨</td>
+</tr>
+<tr>
+<td><strong>원점 스위치</strong></td>
+<td>마이크로스위치 KW11-3Z-2(툴 세터와 같은 품목) 1개. 모터 쪽 이송 끝, <strong>베이스에 고정</strong>(브래킷·필로우 블록에는 붙이지 않음)</td>
+<td>위치를 스텝 수로 세려면 기준점이 필요. 켤 때마다 손으로 맞추지 않아도 되고, 블록이 끝에 부딪혀 측정 대상 볼트를 흔드는 일을 막음</td>
+</tr>
+<tr>
+<td>베이스</td>
+<td>알루미늄 판 또는 두꺼운 MDF</td>
+<td>진동이 센서까지 잘 전달되고, 설비 자체가 흔들리는 공진을 줄임</td>
+</tr>
+<tr>
+<td>체결부 3곳</td>
+<td>볼트는 <strong>모두 M4, 머리가 위</strong>. 아래쪽은 탭(알루미늄) 또는 고정 너트. 볼트 수는 부품 구멍대로(모터 브래킷은 2개 이상)</td>
+<td>머리가 위라 로봇이 수직으로 접근(5-2). 고정 너트는 볼트를 돌릴 때 너트가 같이 돌지 않게</td>
+</tr>
+<tr>
+<td>토크 마킹</td>
+<td><strong>모든 체결 볼트</strong>, 볼트 머리에서 바탕면까지 이어지는 선</td>
+<td>볼트가 돌면 선이 어긋남 → 손목 카메라로 확인. 진동과 <strong>독립된 두 번째 근거</strong>(FR-03)</td>
+</tr>
+<tr>
+<td>설비 가속도계</td>
+<td>ADXL345 2개. <strong>S_A: 모터 브래킷 세로판 바깥면 위쪽(모터 고정 나사 옆), S_B: 필로우 블록 B(끝 쪽) 하우징 윗면.</strong> 기판 뒷면 전체를 순간접착제로 금속면에</td>
+<td>풀리는 곳 바로 위 1개 + 먼 비교 기준 1개 → 어느 쪽이 풀렸는지. 이송 블록 위·베이스판 가운데·3D 출력물 위는 피함. 로봇의 BNO055와 구분해 "설비 가속도계"로 부름</td>
+</tr>
+<tr>
+<td>정비 중 안전</td>
+<td>서버 명령으로 <strong>이송 블록을 가운데로 주차 → 드라이버 EN 끔</strong>. 설비 <code>state</code>가 DISABLED인 것을 확인한 뒤에만 정비 지시(9-3). 2차: 1채널 릴레이로 드라이버 전원 차단, 아크릴 커버</td>
+<td>로봇이 볼트를 돌리는 동안 모터가 돌면 다치고, 그 진동이 측정과 체결에 섞임. 실제 공장의 잠금·표지(LOTO)에 해당</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>체결부와 비트</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>체결부</th>
+<th>볼트</th>
+<th>비트</th>
+<th>시연에서</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>모터 브래킷 → 베이스</td>
+<td>M4 렌치볼트</td>
+<td><code>HEX3</code></td>
+<td><strong>주 이상</strong>: 운영자가 이 볼트를 풂</td>
+</tr>
+<tr>
+<td>필로우 블록 A(모터 쪽) → 베이스</td>
+<td>M4 육각 머리 볼트</td>
+<td><code>SKT7</code></td>
+<td></td>
+</tr>
+<tr>
+<td>필로우 블록 B(끝 쪽) → 베이스</td>
+<td>M4 십자 볼트</td>
+<td><code>PH2</code></td>
+<td>대조 실험(R1): 먼 쪽이 풀렸을 때 S_B가 더 변하는지</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>시연:</strong> 운영자가 모터 브래킷 볼트를 풉니다. 진동은 "이 설비에 풀린 체결부가 있고, 모터 쪽이 더 변했다"까지 알려 줍니다. <strong>어느 볼트인지는 토크 마킹(카메라)</strong>이, 그 볼트에 맞는 비트는 <strong>서버의 체결 볼트 표</strong>(9-3)가 정합니다.</li>
+<li>필로우 블록의 고정 구멍이 M4보다 크면 와셔를 씁니다(구멍 크기는 받은 부품으로 확인, 12장).</li>
+</ul>
+<p><strong>구동(스텝 모터)과 원점</strong></p>
+<ul>
+<li>NUCLEO #1이 스텝 드라이버에 <strong>STEP(타이머 출력)·DIR·EN</strong>을 줍니다. 축 회전 속도 = 스텝 주파수 ÷ (200 × 마이크로스텝)입니다. 가감속 램프는 펌웨어가 만들고, 마이크로스텝으로 부드럽게 돌립니다.</li>
+<li><strong>위치는 원점에서부터 낸 스텝 수로 셉니다</strong>(개루프). 그래서 원점이 필요합니다.<ul>
+<li><strong>원점 잡기:</strong> 저속으로 모터 쪽으로 가다가 스위치가 눌리면 멈추고, 정한 거리만큼 물러난 자리를 위치 0으로 둡니다. 제한 시간 안에 안 눌리면 고장입니다.</li>
+<li><strong>원점을 다시 잡는 때:</strong> 켤 때, 고장 해제 뒤, 드라이버 EN을 끈 뒤. EN을 끄면 손으로 밀리거나 켤 때 한 스텝쯤 튈 수 있기 때문입니다.</li>
+<li><strong>탈조 확인:</strong> 원점을 다시 잡을 때 "센 위치"와 "스위치가 눌린 위치"의 차이(원점 오차)를 보고합니다. 그동안 놓친 스텝 수입니다. 운전 중에 원점 스위치가 눌리면 셈이 틀어진 것이므로 바로 멈추고 고장으로 래치합니다.</li>
+</ul>
+</li>
+<li><strong>왕복:</strong> 원점 기준으로 정한 두 끝 사이를 오갑니다. 끝에서 감속 → 방향 전환 → 가속 → 등속입니다. 소프트웨어 이동 한계 밖으로는 움직이지 않습니다.</li>
+<li><strong>스트로크 길이:</strong> 진동 분석은 등속 구간만 씁니다. <strong>스트로크 ≥ 이송 속도 × 등속 측정 시간 + 가속·감속 거리</strong>가 되도록 리드와 속도를 고릅니다(<code>docs/vibration-measurement.md</code> 2-4).</li>
+<li><strong>스텝 모터의 토크 리플</strong>(1.8° 모터는 회전 주파수의 50배 성분 등)은 기준선에 포함되므로 이상으로 보지 않습니다.</li>
+<li>드라이버 모델·입력 전압·전원 전압, 리드 스크류의 리드(2mm 또는 8mm)는 <strong>확인 필요</strong>(12장). 드라이버 전원은 별도 어댑터(12V 또는 24V)입니다.</li>
+</ul>
+<p><strong>연결</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>연결</th>
+<th>인터페이스</th>
+<th>비고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>가속도계 S_A·S_B → NUCLEO #1</td>
+<td><strong>SPI2 공유(PB13~PB15) + CS 2개 + 인터럽트 2개</strong>(FIFO 워터마크)</td>
+<td>높은 출력 속도에서는 SPI가 권장됨. 보드 LED와 겹치는 PA5(SPI1)를 피해 SPI2. 센서 선은 짧게, 모터 선과 떨어뜨림</td>
+</tr>
+<tr>
+<td>NUCLEO #1 → 스텝 드라이버</td>
+<td>STEP(타이머 출력)·DIR·EN</td>
+<td>드라이버 입력 전압 확인 필요(12장)</td>
+</tr>
+<tr>
+<td>원점 스위치 → NUCLEO #1</td>
+<td>GPIO 입력(내부 풀업, 눌리면 LOW, 외부 인터럽트) + 22AWG 2가닥</td>
+<td>핀은 CubeMX 배치 때 SPI2·STEP 핀과 겹치지 않게 정함. 선은 모터 선과 떨어뜨림</td>
+</tr>
+<tr>
+<td>NUCLEO #1 ↔ 관제 PC</td>
+<td>USB(ST-LINK 가상 COM), <strong>7장과 같은 프레임 형식</strong></td>
+<td>메시지 ID 0x3xx 묶음(7-2). 진동 블록·상태는 올라가고, 운전 명령(<code>EQ_CTRL</code>·<code>EQ_CMD</code>)은 내려옴</td>
+</tr>
+<tr>
+<td>전원</td>
+<td>스텝 드라이버는 별도 어댑터, NUCLEO #1은 관제 PC USB</td>
+<td>로봇 배터리와 무관</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>샘플링 원칙</strong></p>
+<ul>
+<li><strong>일정한 간격이 핵심입니다.</strong> 가속도계 자체 클록으로 샘플링하고 센서 안 FIFO에 쌓습니다. NUCLEO #1은 센서마다 워터마크 인터럽트를 받으면 그 센서의 FIFO를 비우고, 센서 번호·측정 시각(MCU 타이머)·<strong>운동 상태(가속·등속·감속·정지)와 방향</strong>을 붙여 블록으로 보냅니다. 센서별 FIFO 넘침 횟수도 함께 보내서 빠진 샘플이 없는지 확인합니다.</li>
+<li><strong>출발값:</strong> 출력 속도 1600Hz(대역 800Hz), ±16g 풀 해상도, FIFO 워터마크 16입니다. 근거와 시리얼 대역 계산은 <code>docs/vibration-measurement.md</code> 2장에 있고, 첫 실험에서 확인해 고칩니다.</li>
+<li><strong>계산 위치:</strong> F103에는 부동소수점 장치(FPU)가 없고 RAM이 20KB라 FFT는 관제 PC의 설비 게이트웨이에서 합니다. NUCLEO #1은 샘플링, 스텝 펄스 생성, 원점·왕복만 합니다.</li>
+</ul>
+<p><strong>로봇 Pi 5가 설비 게이트웨이를 겸하지 않는 이유:</strong> 로봇은 움직이고, 충전·고장·재부팅으로 꺼질 수 있습니다. 로봇이 꺼지면 설비 감시도 같이 멈추게 됩니다. 감시는 설비 쪽에 붙어 있어야 하므로 설비 → NUCLEO #1 → 관제 PC로 따로 연결합니다. 2차에는 Wi-Fi MCU(ESP32 등)를 붙여 독립 IoT 노드로 만들 수 있습니다(13장).</p>
+<p><strong>가장 먼저 할 실험: 구분 가능성 확인.</strong> 정상 상태에서 볼트를 여러 번 다시 조였을 때 생기는 진동 차이가 풀림 단계별 변화보다 작은지 확인합니다. 모터 브래킷이 먼저이고, 필로우 블록 B로 위치 판정(S_A/S_B)도 확인합니다. 작지 않으면 진동만으로는 풀림을 가려낼 수 없으므로 센서 위치·운전 속도를 먼저 바꿔 봅니다(순서는 <code>docs/vibration-measurement.md</code> 5장). 기준선을 만들 때 사람은 설정형 토크 드라이버를 로봇과 같은 조임 값에 맞춥니다(5-2).</p>
+<h2 id="s5"><small>5</small>비트 교환식 ATC와 드라이버 헤드 (D7 제안)</h2>
+<h3 id="s5-1"><small>5-1</small>구조와 CNC ATC 대응</h3>
+<ul>
+<li><strong>구조:</strong> 손끝은 <strong>드라이버 헤드 하나로 고정</strong>하고, <strong>비트만</strong> 차체 위 비트 랙에서 바꿉니다. CNC 라우터의 랙형 ATC와 같은 구조입니다.</li>
+<li><strong>연결 순서:</strong> 5번 관절(주축) → 드라이버 헤드(3D 출력) → 1/4인치 육각 마그네틱 비트 홀더 → 비트</li>
+<li><strong>손목에 전기 부품이 없습니다.</strong> 비트는 전기가 흐르지 않는 쇠붙이라 교환 때 끊고 붙일 전원·데이터선이 없습니다. 식별은 포켓 표, 장착 확인은 툴 세터가 합니다(5-3).</li>
+<li><strong>교체 동작은 스크립트입니다.</strong> 정해진 위치의 반복 동작이기 때문입니다(CNC ATC도 정해진 순서 동작). 위치가 매번 다른 접촉 작업(볼트 정렬·결합)만 학습 후보입니다.</li>
+</ul>
+<p><strong>CNC ATC와 대응</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>CNC 머시닝센터</th>
+<th>우리 로봇</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>공구 홀더 규격(BT 테이퍼)</td>
+<td>1/4인치 육각 생크</td>
+</tr>
+<tr>
+<td>드로바(공구 고정)</td>
+<td>자석 비트 홀더</td>
+</tr>
+<tr>
+<td>랙형 매거진</td>
+<td>차체 위 비트 랙(포켓 P1~P3)</td>
+</tr>
+<tr>
+<td>주축 정위치(M19)</td>
+<td>5번 관절 각도 맞춤</td>
+</tr>
+<tr>
+<td>T코드 + M06</td>
+<td><code>bit_id</code> + <code>ChangeBit</code></td>
+</tr>
+<tr>
+<td>공구 테이블·길이 보정</td>
+<td>비트 표·툴 세터 길이 → TCP</td>
+</tr>
+<tr>
+<td>툴 세터</td>
+<td>툴 세터(마이크로스위치)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s5-2"><small>5-2</small>드라이버 헤드와 주축</h3>
+<p><strong>장착과 모드</strong></p>
+<ul>
+<li>그리퍼(서보 ID 6 + 집게 출력물)를 떼어 내고, <strong>5번 관절 출력 혼에 드라이버 헤드</strong>를 붙입니다. 비트 홀더는 5번 관절 축과 <strong>같은 축(동축)</strong>으로 고정합니다. 떼어 낸 서보는 예비로 둡니다.</li>
+<li>5번 뒤로 전선이 없으므로 <strong>무한 회전</strong>이 됩니다. 출력물 간섭 없이 360° 넘게 도는지 손으로 확인합니다.</li>
+<li><strong>모드:</strong> 연속 회전이 되는 모드로 <strong>고정</strong>합니다. 모드 설정은 비휘발 메모리에 저장되는 값이라, 서보 모드로 바꿨다 돌렸다 하지 않습니다. <strong>다회전 스텝 모드(현재 위치 기준 ±7바퀴 상대 위치)를 우선</strong>합니다(개정 D). 하드웨어 비상정지가 없으므로, Pi가 멈춰도 주축이 정한 회전수에서 스스로 멈추는 쪽이 안전합니다. 속도 모드는 Pi가 멈추면 마지막 속도로 계속 돌다가 토크 한계로 미는 상태가 될 수 있습니다. 스텝 모드가 첫 시험(11장)에서 안 되면 속도 모드 + 짧은 주기의 명령 갱신으로 갑니다.</li>
+<li><strong>각도 맞춤(정위치):</strong> 현재 각도(한 바퀴 안 4096 단계)를 읽어 맞춥니다. 회전수는 소프트웨어가 넘침을 풀어 누적합니다.</li>
+<li><strong>제어:</strong> <code>spindle_controller</code>가 5번 관절을 전담합니다(정위치, 회전, 유지). 팔 동작은 <code>arm_controller</code>(관절 1~4)가 맡습니다(8장).</li>
+</ul>
+<p><strong>자세 능력은 줄지 않습니다</strong></p>
+<ul>
+<li>비트는 축대칭이라 자기 축 회전은 자세를 바꾸지 않습니다. 원래 5번 관절은 비트에게 남는 축이었습니다.</li>
+<li>팔의 1~4번이 비트 끝 위치(3) + 비트 축 기울기(1)를 맞춥니다.</li>
+<li>비트 축은 항상 베이스 회전축을 지나는 수직면 안에 있습니다. 그래서 <strong>머리가 위를 보는 볼트는 닿는 곳 어디서든 수직으로 접근</strong>할 수 있습니다. 설비 볼트를 모두 머리가 위로 두는 이유입니다(4-3).</li>
+</ul>
+<p><strong>토크와 볼트 크기</strong></p>
+<ul>
+<li>서보 최대 토크는 약 30kg·cm(≈2.9N·m, 12V, 거의 멈출 때 값, 계속 낼 수 없음)입니다.</li>
+<li>볼트 규격 체결 토크(강 8.8급)는 대략 M3 ≈1.3, M4 ≈3, M5 ≈6 N·m입니다. 그래서 <strong>설비 볼트는 M4</strong>로 합니다.</li>
+<li><strong>"정상 조임"의 정의:</strong> 규격 토크가 아니라 <strong>5번 관절 토크 한계로 조인 상태</strong>입니다. 로봇이 기준선과 같은 조임을 재현할 수 있습니다. 사람이 기준선을 만들 때는 설정형 토크 드라이버를 같은 값에 맞춥니다.</li>
+</ul>
+<p><strong>반력</strong></p>
+<ul>
+<li>볼트를 돌리는 만큼 팔이 반대로 비틀립니다. 머리가 위인 볼트면 수직축 토크라서, 같은 방향 축을 가진 <strong>1번 관절(베이스 회전)</strong>이 받습니다. 2~4번은 축이 수평이라 모터가 아니라 구조가 받습니다.</li>
+<li>1번도 같은 서보이므로 <strong>토크 한계 ≤ 1번이 버티는 값(실측)</strong>입니다. 차체도 돌지 않게 바퀴는 속도 0을 유지합니다. 공장 너트러너의 반력 받침대와 같은 문제입니다.</li>
+</ul>
+<p><strong>손목 카메라와 무게</strong></p>
+<ul>
+<li>손목 카메라는 회전하는 쪽이 아니라 <strong>4번 관절(손목 굽힘) 링크</strong>에 고정합니다. 케이블이 꼬이지 않고, 비트 끝과 볼트 머리를 같은 시점에서 봅니다.</li>
+<li>헤드는 떼어 낸 그리퍼보다 가볍습니다. 가반하중(NFR-05) 여유가 늘어납니다.</li>
+</ul>
+<h3 id="s5-3"><small>5-3</small>비트 랙·포크·툴 세터</h3>
+<p><strong>비트 랙(매거진)</strong></p>
+<ul>
+<li><strong>위치:</strong> 차체 상판, 팔이 닿는 곳에 고정합니다(CNC도 매거진이 기계에 붙어 있음). 비트를 바꾸러 이동하지 않습니다.</li>
+<li><strong>포켓 3개(P1~P3).</strong> 각 포켓 = <strong>포크</strong>(비트 홈을 물어 축 방향을 막음) + <strong>U자 홈</strong>(육각 생크의 두 면을 잡아 회전을 막음, 정해진 각도) + 모따기.</li>
+<li><strong>비트:</strong> 생크 끝에 홈이 있는 <strong>파워 비트</strong>(1/4인치 육각 생크). 소켓 비트도 같은 생크입니다.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>동작</th>
+<th>순서</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>놓기(반납)</td>
+<td>주축 정위치(육각 면을 U자 홈 방향에 맞춤) → 옆으로 밀어 넣어 포크가 홈을 물게 함 → 위로 뺌 → 포크가 비트를 잡고 있으므로 자석에서 떨어짐</td>
+</tr>
+<tr>
+<td>집기</td>
+<td>같은 각도로 정위치 → 빈 홀더를 비트 위로 내림(자석이 붙음) → 옆으로 빼냄</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>툴 세터</strong></p>
+<ul>
+<li>랙 옆 마이크로스위치 하나 → Pi 5 GPIO 입력(<code>tool_setter</code> 노드 → <code>/tool_setter/contact</code>).</li>
+<li>비트 끝을 천천히 눌러 스위치가 눌리는 순간의 팔 위치(정기구학)로 <strong>비트 길이</strong>를 잽니다.</li>
+<li>길이가 비트 표 값과 맞으면 장착 확인 + TCP 보정입니다(CNC 공구 길이 보정). 빈 홀더면 홀더 길이가 나오므로 반납 확인에도 씁니다.</li>
+<li>비트 3종은 <strong>길이를 서로 다르게</strong> 골라, 잘못 집은 비트도 길이로 걸러 냅니다(가능하면).</li>
+<li><strong>비트 식별 = 포켓 표:</strong> 어느 포켓에서 집었는지로 비트를 압니다(CNC 공구 테이블과 같음). 손목 카메라는 보조입니다.</li>
+</ul>
+<p><strong>비트 표</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>비트 ID</th>
+<th>비트</th>
+<th>맞는 볼트</th>
+<th>초기 포켓</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HEX3</code></td>
+<td>육각 3mm 파워 비트</td>
+<td>M4 렌치볼트(육각 구멍)</td>
+<td>P1</td>
+</tr>
+<tr>
+<td><code>SKT7</code></td>
+<td>7mm 소켓 비트(너트 세터)</td>
+<td>M4 육각 머리 볼트</td>
+<td>P2</td>
+</tr>
+<tr>
+<td><code>PH2</code></td>
+<td>십자 2번 파워 비트</td>
+<td>M4 십자 볼트</td>
+<td>P3</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>난이도:</strong> <code>SKT7</code> 가장 쉬움(미는 힘 거의 불필요) → <code>HEX3</code> 기본 → <code>PH2</code> 가장 어려움(캠아웃: 비트가 튀어 나오려 해서 세게 눌러야 하는데, SO-101은 미는 힘이 약함). <strong>시험·시연은 <code>SKT7</code>·<code>HEX3</code>부터, <code>PH2</code>는 마지막에 추가합니다.</strong></li>
+<li><strong>파일:</strong> 비트마다 <code>config/bits/&lt;bit_id&gt;.yaml</code> 하나를 둡니다. 새 비트 추가 = 파일 하나 + 포켓 지정입니다. 포켓별 초기 배치는 <code>config/bit_rack.yaml</code>에 두고, 실행 중 포켓 표는 <code>bit_manager</code>가 바뀔 때마다 저장합니다(재부팅 대비). 전체 항목은 소프트웨어 문서에 있습니다.</li>
+</ul>
+<pre><code class="language-yaml"># config/bits/HEX3.yaml  (항목 일부, 값은 실측·CAD로 채움)
+bit_id: HEX3
+type: hex                 # hex | socket | phillips
+fits: [M4_SHCS]           # 맞는 볼트 종류
+length: CAD               # tool0 → 비트 끝 명목 길이
+length_tol: 실측          # 툴 세터 측정 허용 오차
+fasten:
+  torque_limit: 실측      # 5번 관절 토크 한계 = 정상 조임 기준 (≤ 1번 관절이 버티는 값)
+</code></pre>
+<ul>
+<li><strong>로봇 모델과 연결:</strong> URDF는 손목 플랜지 <code>tool0</code>(비트 홀더 바닥, 5번 축 위)까지 고정하고, 드라이버 헤드·비트 랙·툴 세터도 URDF에 고정합니다. 비트는 실행 중 MoveIt <strong>부착 물체(원기둥)</strong>와 TF(<code>tool0</code> → <code>tool_tcp</code>, 길이 = 툴 세터 측정값, 없으면 비트 표 명목값)로 반영합니다. 관제 3D 트윈도 <code>/bit/state</code>를 받아 달린 비트를 바꿔 보여 줍니다.</li>
+</ul>
+<h3 id="s5-4"><small>5-4</small>교환 순서</h3>
+<p><code>bit_manager</code>가 이 상태 기계를 돌리고 상태를 <code>/bit/state</code>로 발행합니다. 상태 이름은 그림·소프트웨어 문서·메시지가 모두 같습니다.</p>
+<figure><div class="scroll"><svg viewBox="0 0 1100 560" role="img" aria-label="비트 교환 상태 기계: 비트 없음, 정위치, 반납, 빈 홀더 확인, 집기, 길이 측정, 사용 가능과 고장 사이의 전이. 반납·빈 홀더 확인·집기·길이 측정 중 어디서든 고장으로 갈 수 있음">
+  <defs><marker id="bs-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-net"/></marker><marker id="bs-io" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-io"/></marker><marker id="bs-usb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-usb"/></marker><marker id="bs-serial" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-serial"/></marker><marker id="bs-drive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-drive"/></marker><marker id="bs-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-fg"/></marker></defs>
+  <rect x="300" y="56" width="490" height="344" class="box-d" style="fill:none"/>
+  <text x="310" y="71" class="loc">교환 동작 · 이 네 상태 어디서든 고장으로</text>
+  <rect x="45.0" y="82.0" width="150" height="56" class="box"/>
+  <text x="120" y="108.0" class="t mid">비트 없음</text>
+  <text x="120" y="124.0" class="tm mid">NO_BIT</text>
+  <rect x="45.0" y="202.0" width="150" height="56" class="box"/>
+  <text x="120" y="228.0" class="t mid">정위치</text>
+  <text x="120" y="244.0" class="tm mid">ORIENT</text>
+  <rect x="45.0" y="322.0" width="150" height="56" class="box"/>
+  <text x="120" y="348.0" class="t mid">사용 가능</text>
+  <text x="120" y="364.0" class="tm mid">BIT_READY</text>
+  <rect x="325.0" y="82.0" width="150" height="56" class="box"/>
+  <text x="400" y="108.0" class="t mid">반납</text>
+  <text x="400" y="124.0" class="tm mid">RETURN</text>
+  <rect x="615.0" y="82.0" width="150" height="56" class="box"/>
+  <text x="690" y="108.0" class="t mid">빈 홀더 확인</text>
+  <text x="690" y="124.0" class="tm mid">CHECK_EMPTY</text>
+  <rect x="325.0" y="322.0" width="150" height="56" class="box"/>
+  <text x="400" y="348.0" class="t mid">길이 측정</text>
+  <text x="400" y="364.0" class="tm mid">MEASURE</text>
+  <rect x="615.0" y="322.0" width="150" height="56" class="box"/>
+  <text x="690" y="348.0" class="t mid">집기</text>
+  <text x="690" y="364.0" class="tm mid">PICK</text>
+  <rect x="915.0" y="202.0" width="170" height="56" class="box"/>
+  <text x="1000" y="228.0" class="t mid">고장</text>
+  <text x="1000" y="244.0" class="ts mid">FAULT · 팔 정지 · 보고</text>
+  <polyline points="120,138.0 120,200.0" class="w w-io" marker-end="url(#bs-io)"/>
+  <text x="128" y="174" class="labk l-io">ChangeBit(집기)</text>
+  <polyline points="120,322.0 120,260.0" class="w w-io" marker-end="url(#bs-io)"/>
+  <text x="128" y="294" class="labk l-io">ChangeBit(다른 비트)</text>
+  <polyline points="195.0,216 400,216 400,140.0" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="248" y="210" class="labk l-fg mid">비트 있음</text>
+  <polyline points="195.0,244 660,244 660,320.0" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="520" y="238" class="labk l-fg mid">비트 없음</text>
+  <polyline points="475.0,100 613.0,100" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="545.0" y="94" class="labk l-fg mid">포크에 넣고 들어 올림</text>
+  <polyline points="615.0,122 477.0,122" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="545.0" y="138" class="labk l-fg mid">비트가 남음 → 다시 반납</text>
+  <polyline points="720,138.0 720,320.0" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="712" y="184" class="labk l-fg end">빈 홀더 확인</text>
+  <text x="712" y="200" class="labk l-fg end">(툴 세터)</text>
+  <polyline points="690,82.0 690,30 120,30 120,80.0" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="405.0" y="24" class="labk l-fg mid">반납만 요청</text>
+  <polyline points="615.0,340 477.0,340" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="545.0" y="334" class="labk l-fg mid">옆으로 빼냄</text>
+  <polyline points="475.0,362 613.0,362" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="545.0" y="378" class="labk l-fg mid">비트 없음 → 다시 집기</text>
+  <polyline points="325.0,350 197.0,350" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="248" y="344" class="labk l-fg mid">길이 = 비트 표 값</text>
+  <text x="248" y="366" class="labk l-fg mid">→ TCP 갱신</text>
+  <polyline points="370,378.0 370,450 24,450 24,110 43.0,110" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="200" y="444" class="labk l-fg mid">홀더 길이(비트 없음)</text>
+  <circle cx="400" cy="490" r="5" class="dot"/>
+  <polyline points="400,485 400,380.0" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="412" y="494" class="labk l-fg">부팅 · 달린 비트 확인</text>
+  <polyline points="790,230 913,230" class="w w-drive dash" marker-end="url(#bs-drive)"/>
+  <text x="852.5" y="186" class="labk l-drive mid">재시도 초과</text>
+  <text x="852.5" y="202" class="labk l-drive mid">주축 서보 이상</text>
+  <text x="852.5" y="218" class="labk l-drive mid">측정: 다른 비트 길이</text>
+  <polyline points="1000,258.0 1000,425 430,425 430,380.0" class="w w-fg" marker-end="url(#bs-fg)"/>
+  <text x="700" y="419" class="labk l-fg mid">사람 확인 후 해제</text>
+  <text x="40" y="524" class="ts">같은 비트가 이미 달려 있으면 ChangeBit은 바로 성공. 재시도는 단계 안에서 정해진 횟수만, 넘으면 고장 → 서버 보고, 볼트 쪽으로 가지 않음(FR-14).</text>
+  <text x="40" y="544" class="ts">교체는 정해진 순서의 스크립트 동작. 장착 확인은 툴 세터 길이 측정이 확정 신호이고 손목 카메라는 보조.</text>
+</svg></div><figcaption><b>비트 교환 상태 기계.</b> bit_manager가 돌리고 /bit/state로 발행합니다. 정위치 뒤 비트가 있으면 반납 → 빈 홀더 확인, 없으면 바로 집기로 가고, 툴 세터로 잰 길이가 비트 표 값과 맞아야 사용 가능이 됩니다(보라 = ChangeBit 요청, 검정 = 전이, 빨강 점선 = 고장 경로).</figcaption></figure>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>상태</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NO_BIT</code></td>
+<td>비트 없음</td>
+</tr>
+<tr>
+<td><code>ORIENT</code></td>
+<td>정위치</td>
+</tr>
+<tr>
+<td><code>RETURN</code></td>
+<td>반납</td>
+</tr>
+<tr>
+<td><code>CHECK_EMPTY</code></td>
+<td>빈 홀더 확인</td>
+</tr>
+<tr>
+<td><code>PICK</code></td>
+<td>집기</td>
+</tr>
+<tr>
+<td><code>MEASURE</code></td>
+<td>길이 측정</td>
+</tr>
+<tr>
+<td><code>BIT_READY</code></td>
+<td>사용 가능</td>
+</tr>
+<tr>
+<td><code>FAULT</code></td>
+<td>고장</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>확정 신호와 보조 신호:</strong> 장착 확인(FR-14)은 <strong>툴 세터 길이 측정</strong>이 확정 신호이고, 손목 카메라는 보조입니다. 그래서 장착 확인은 조명과 무관합니다(NFR-03).</li>
+<li><strong>같은 비트면 바로 성공:</strong> 이미 같은 비트가 달려 있으면 <code>ChangeBit</code>은 바로 성공합니다. 서버는 확인 없이 교체 단계를 넣어도 됩니다(분기 없는 지시, 9-2).</li>
+<li><strong>실패하면:</strong> 단계 안에서 정해진 횟수만큼 재시도하고(판단 3), 넘기면 <code>FAULT</code>로 가서 서버에 보고합니다. 장착이 확인되지 않으면 볼트 쪽으로 가지 않습니다(FR-14).</li>
+</ul>
+<h3 id="s5-5"><small>5-5</small>대비책과 요구사항 영향</h3>
+<p><strong>대비책</strong></p>
+<ul>
+<li><strong>(a) 포크 반납·집기가 불안정하면:</strong> 사람이 비트를 바꿔 끼우는 방식으로 바꿉니다. 로봇이 교체 자세에서 멈추고, 사람이 끼운 뒤 툴 세터 측정으로 확인합니다(<code>MEASURE</code> → <code>BIT_READY</code>). <code>ChangeBit</code> 액션 형식은 그대로입니다.</li>
+<li><strong>(b) <code>PH2</code> 체결이 불안정하면:</strong> <code>SKT7</code>·<code>HEX3</code> 두 종류로 시연합니다.</li>
+</ul>
+<p><strong>요구사항 영향</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>요구사항</th>
+<th>영향</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FR-06 도구 선택</td>
+<td>서버가 지시에 비트(<code>bit_id</code>)를 담음(체결 볼트 표에서 찾음). 교체는 차체 위 랙에서 하므로 이동 없음</td>
+</tr>
+<tr>
+<td>FR-14 장착 확인</td>
+<td>툴 세터 길이 측정(확정), 손목 카메라 보조</td>
+</tr>
+<tr>
+<td>FR-16 보수 작업</td>
+<td>5번 관절(주축) 무한 회전으로 다회전 체결. 볼트 3종(M4), 토크 한계 = 정상 조임 기준</td>
+</tr>
+<tr>
+<td>NFR-03 조명</td>
+<td>장착 확인이 조명과 무관</td>
+</tr>
+<tr>
+<td>NFR-05 가반하중</td>
+<td>드라이버 헤드가 떼어 낸 그리퍼보다 가벼워 여유가 늘어남. 그래도 가반하중은 실측(11장)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>빠지는 부품:</strong> 포고 핀, 바요넷·스프링 걸쇠, 잠금 홀 센서·자석, 도구 포트 MOSFET·버스 스위치(2채널 릴레이), 도구 서보(추가 STS3215), 도구 스테이션</p>
+<h2 id="s6"><small>6</small>전원과 안전</h2>
+<h3 id="s6-1"><small>6-1</small>전원 계통</h3>
+<figure><div class="scroll"><svg viewBox="0 0 1120 675" role="img" aria-label="보조배터리가 USB-C PD로 Pi 5, USB-A로 USB 허브에 로직 전원을 주고(전원 시험 실패 시 PD 트리거와 5V 강압으로 대체), 3S 팩 A·B·C(셀과 BMS)가 각각 XT30과 INA226을 거쳐 바퀴 모터 드라이버 A·B와 서보 어댑터·팔 서보에 구동 전원을 주는 전원 배선도. 하드웨어 비상정지와 퓨즈는 없고, 정지는 MCU·서보 자체 보호, 소프트웨어 정지, XT30 분리의 세 겹">
+  <defs>
+    <marker id="p-drive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-drive"/></marker>
+    <marker id="p-logic" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-logic"/></marker>
+  </defs>
+
+  <!-- logic: power bank (always on) -->
+  <text x="40" y="36" class="rail l-logic">로직 · 보조배터리 · 팩을 빼도 항상 켜짐</text>
+  <rect x="40" y="55" width="170" height="210" class="box"/>
+  <text x="52" y="71" class="loc">상판</text>
+  <text x="52" y="91" class="t">보조배터리</text>
+  <text x="52" y="108" class="ts">ROMOSS PEA40 Pro</text>
+  <text x="52" y="214" class="ts">여러 포트를 함께 쓰면</text>
+  <text x="52" y="231" class="ts">합계 5V 3A(15W)로 줄어듦</text>
+  <text x="52" y="248" class="ts">→ 전원 시험 필수</text>
+  <line x1="210" y1="80" x2="598" y2="80" class="w w-logic" marker-end="url(#p-logic)"/>
+  <text x="224" y="72" class="lab l-logic">USB-C PD</text>
+  <rect x="600" y="55" width="190" height="50" class="box"/>
+  <text x="612" y="77.0" class="t">Raspberry Pi 5</text>
+  <text x="612" y="93.0" class="ts">usb_max_current_enable=1</text>
+  <line x1="790" y1="80" x2="868" y2="80" class="w w-logic" marker-end="url(#p-logic)"/>
+  <rect x="870" y="55" width="220" height="50" class="box"/>
+  <text x="882" y="77.0" class="t">Pi 직결 USB 장치</text>
+  <text x="882" y="93.0" class="ts">손목 카메라 · C920 · 서보 어댑터 로직</text>
+  <line x1="210" y1="240" x2="598" y2="240" class="w w-logic" marker-end="url(#p-logic)"/>
+  <text x="224" y="232" class="lab l-logic">USB-A</text>
+  <rect x="600" y="215" width="190" height="50" class="box"/>
+  <text x="612" y="237.0" class="t">USB 허브</text>
+  <text x="612" y="253.0" class="ts">외부 전원 입력</text>
+  <line x1="790" y1="240" x2="868" y2="240" class="w w-logic" marker-end="url(#p-logic)"/>
+  <rect x="870" y="215" width="220" height="50" class="box"/>
+  <text x="882" y="237.0" class="t">허브 하위 장치</text>
+  <text x="882" y="253.0" class="ts">USB-UART(D2) · NUCLEO #2</text>
+  <text x="260" y="124" class="labk l-logic">조건부 · 전원 시험 실패 시</text>
+  <line x1="210" y1="160" x2="258" y2="160" class="w w-logic dash" marker-end="url(#p-logic)"/>
+  <rect x="260" y="138" width="120" height="44" class="box-d"/>
+  <text x="320.0" y="157.0" class="t12 mid">PD 트리거</text>
+  <text x="320.0" y="172.0" class="ts mid">USB-C · 20V</text>
+  <line x1="380" y1="160" x2="418" y2="160" class="w w-logic dash" marker-end="url(#p-logic)"/>
+  <rect x="420" y="138" width="120" height="44" class="box-d"/>
+  <text x="480.0" y="157.0" class="t12 mid">5V 강압</text>
+  <text x="480.0" y="172.0" class="ts mid">8~10A</text>
+  <text x="420" y="200" class="tmm">PSU_MAX_CURRENT=5000</text>
+  <line x1="540" y1="160" x2="695" y2="160" class="w w-logic dash"/>
+  <circle cx="695" cy="160" r="3.5" class="dot"/>
+  <line x1="695" y1="160" x2="695" y2="107" class="w w-logic dash" marker-end="url(#p-logic)"/>
+  <line x1="695" y1="160" x2="695" y2="213" class="w w-logic dash" marker-end="url(#p-logic)"/>
+  <text x="703" y="136" class="labk l-logic">Pi 5 GPIO 5V</text>
+  <text x="703" y="196" class="labk l-logic">허브 전원 입력</text>
+
+  <!-- drive: three 3S packs (cells + BMS) = XT30 = INA226 -> load -->
+  <text x="40" y="304" class="rail l-drive">구동 · 3S 18650 팩 ×3 · 팩마다 BMS · XT30으로 켜고 끔</text>
+  <rect x="40" y="330" width="190" height="44" class="box"/>
+  <text x="52" y="349" class="t12">팩 A · 3S 18650</text>
+  <text x="52" y="365" class="ts">셀 + BMS(단락·과전류·과방전)</text>
+  <line x1="230" y1="352" x2="260" y2="352" class="w w-drive"/>
+  <rect x="260" y="330" width="90" height="44" class="box"/>
+  <text x="305.0" y="349.0" class="t12 mid">XT30</text>
+  <text x="305.0" y="364.0" class="ts mid">켜고 끔 · 착탈</text>
+  <line x1="350" y1="352" x2="380" y2="352" class="w w-drive"/>
+  <rect x="380" y="330" width="100" height="44" class="box"/>
+  <text x="430.0" y="349.0" class="t12 mid">INA226</text>
+  <text x="430.0" y="364.0" class="ts mid">I2C → Pi 5</text>
+  <line x1="480" y1="352" x2="528" y2="352" class="w w-drive" marker-end="url(#p-drive)"/>
+  <rect x="530" y="330" width="200" height="44" class="box"/>
+  <text x="542" y="349.0" class="t">바퀴 모터 드라이버 A</text>
+  <text x="542" y="365.0" class="ts">PWM·방향은 NUCLEO #2</text>
+  <rect x="40" y="400" width="190" height="44" class="box"/>
+  <text x="52" y="419" class="t12">팩 B · 3S 18650</text>
+  <text x="52" y="435" class="ts">셀 + BMS(단락·과전류·과방전)</text>
+  <line x1="230" y1="422" x2="260" y2="422" class="w w-drive"/>
+  <rect x="260" y="400" width="90" height="44" class="box"/>
+  <text x="305.0" y="419.0" class="t12 mid">XT30</text>
+  <text x="305.0" y="434.0" class="ts mid">켜고 끔 · 착탈</text>
+  <line x1="350" y1="422" x2="380" y2="422" class="w w-drive"/>
+  <rect x="380" y="400" width="100" height="44" class="box"/>
+  <text x="430.0" y="419.0" class="t12 mid">INA226</text>
+  <text x="430.0" y="434.0" class="ts mid">I2C → Pi 5</text>
+  <line x1="480" y1="422" x2="528" y2="422" class="w w-drive" marker-end="url(#p-drive)"/>
+  <rect x="530" y="400" width="200" height="44" class="box"/>
+  <text x="542" y="419.0" class="t">바퀴 모터 드라이버 B</text>
+  <text x="542" y="435.0" class="ts">PWM·방향은 NUCLEO #2</text>
+  <rect x="40" y="470" width="190" height="44" class="box"/>
+  <text x="52" y="489" class="t12">팩 C · 3S 18650</text>
+  <text x="52" y="505" class="ts">셀 + BMS(단락·과전류·과방전)</text>
+  <line x1="230" y1="492" x2="260" y2="492" class="w w-drive"/>
+  <rect x="260" y="470" width="90" height="44" class="box"/>
+  <text x="305.0" y="489.0" class="t12 mid">XT30</text>
+  <text x="305.0" y="504.0" class="ts mid">켜고 끔 · 착탈</text>
+  <line x1="350" y1="492" x2="380" y2="492" class="w w-drive"/>
+  <rect x="380" y="470" width="100" height="44" class="box"/>
+  <text x="430.0" y="489.0" class="t12 mid">INA226</text>
+  <text x="430.0" y="504.0" class="ts mid">I2C → Pi 5</text>
+  <line x1="480" y1="492" x2="528" y2="492" class="w w-drive" marker-end="url(#p-drive)"/>
+  <rect x="530" y="470" width="200" height="44" class="box"/>
+  <text x="542" y="489.0" class="t">서보 어댑터</text>
+  <text x="542" y="505.0" class="ts">9~12.6V · 3S 직결 · 18AWG</text>
+  <line x1="730" y1="492" x2="768" y2="492" class="w w-drive" marker-end="url(#p-drive)"/>
+  <rect x="770" y="470" width="200" height="44" class="box"/>
+  <text x="782" y="489.0" class="t">팔 서보 1~5</text>
+  <text x="782" y="505.0" class="ts">5번 = 주축 · 버스 케이블로 전원</text>
+
+  <!-- star ground -->
+  <rect x="800" y="330" width="290" height="114" class="box"/>
+  <text x="812" y="352" class="t12">별 접지 · 한 점</text>
+  <text x="812" y="372" class="ts">팩 A·B·C −</text>
+  <text x="812" y="390" class="ts">보조배터리 GND(USB 경유)</text>
+  <text x="812" y="408" class="ts">NUCLEO GND</text>
+  <text x="812" y="430" class="ts">모터 전류가 로직 GND를 지나지 않게</text>
+
+  <!-- how it stops: no hardware e-stop (rev D) -->
+  <rect x="40" y="545" width="1050" height="112" class="box-d"/>
+  <text x="56" y="569" class="t">하드웨어 비상정지·퓨즈 없음 (개정 D) · 정지는 세 겹</text>
+  <text x="56" y="592" class="ts">① 자체 보호: NUCLEO #2 명령 타임아웃(200ms) → 바퀴 감속 정지 · 서보 토크 제한·과부하 보호 · 주축은 다회전 스텝 모드라 정한 회전수에서 멈춤</text>
+  <text x="56" y="613" class="ts">② 소프트웨어 정지: 관제 웹 정지 버튼 → 모드 STOP(바퀴 DISABLE · 팔 자세 유지 · 주축 정지). Pi·통신이 살아 있어야 동작</text>
+  <text x="56" y="634" class="ts">③ 최후 수단: 사람이 XT30을 뽑음(그 팩 회로 전체). BMS는 단락·과전류에서 스스로 끊음. 팔 팩은 수납 자세에서 뽑기</text>
+</svg></div><figcaption><b>전원 계통.</b> 로직은 보조배터리(USB-C PD → Pi 5, USB-A → 허브)이고, 구동은 3S 팩 A·B·C(셀 + BMS)가 각각 XT30과 INA226을 거쳐 바퀴 A·B와 팔로 갑니다. 하드웨어 비상정지와 퓨즈는 없고(개정 D), 정지는 MCU·서보 자체 보호, 관제 정지 버튼(STOP), XT30 분리의 세 겹입니다. 점선은 전원 시험에서 문제가 보일 때의 대안(PD 트리거 + 5V 강압)입니다.</figcaption></figure>
+<ul>
+<li><strong>로직과 구동을 나눕니다.</strong> 팩을 빼도 Pi 5·센서·NUCLEO는 보조배터리로 살아 있어서, 무슨 일이 있었는지 기록하고 서버에 보고할 수 있습니다.</li>
+<li><strong>로직 전원:</strong> Pi 5는 <code>config.txt</code>에 <code>usb_max_current_enable=1</code>을 설정합니다(4-2). 여러 포트를 동시에 쓰면 보조배터리 출력이 합계 5V 3A(15W)로 줄어들므로 <strong>전원 시험이 필수</strong>입니다(11장). 기존 AMR에서는 보조배터리로 문제가 없었습니다.</li>
+<li><strong>조건부 대안:</strong> 시험에서 저전압·USB 전류 제한이 보이면 USB-C PD 트리거(20V) → 5V 강압(8~10A) → Pi 5 GPIO 5V + 허브로 바꾸고, <code>config.txt</code>에 <code>PSU_MAX_CURRENT=5000</code>을 설정합니다.</li>
+<li><strong>팔 전원은 3S 직결:</strong> 서보 어댑터 입력(9~12.6V)에 팩 C를 바로 연결합니다. 팔 전원 경로(팩 C → XT30 → INA226 → 서보 어댑터)는 18AWG로 배선해 전압 강하로 인한 서보 리셋을 막습니다. 바퀴 회로는 기존 배선을 유지합니다(기존 AMR에서 문제없었음).</li>
+<li><strong>BMS = 팩 보호:</strong> 팩마다 하나. 단락·과전류·과방전이면 그 팩의 회로만 끊습니다. 연속 전류 정격(20A) ≥ 회로 최대 전류인지 확인합니다(바퀴 모터 스톨 전류, 12장).</li>
+<li><strong>퓨즈는 쓰지 않습니다(개정 D).</strong> 퓨즈는 배터리가 아니라 <strong>전선</strong>을 지키는 부품이고, BMS가 고장 났을 때의 2차 보호였습니다. 이 시제품은 전선이 짧고 BMS가 단락·과전류를 끊으므로 뺐습니다.</li>
+<li><strong>XT30 = 켜고 끄기 + 착탈:</strong> 메인 스위치가 없습니다. 팔 팩(C)을 뽑으면 팔 힘이 빠져 내려앉으므로 <strong>수납 자세에서</strong> 뽑습니다.</li>
+<li><strong>커넥터는 전선에 맞춥니다:</strong> XT30은 16~20AWG용입니다. 홀더 리드선이 얇아서 XT60(12~14AWG용)은 맞지 않습니다. 전류 용량은 가장 약한 구간(홀더 리드선·스프링 접점)이 정하므로 커넥터만 키워도 소용없습니다. 리드선은 짧아서 전압 강하가 작고, 실제로 큰 저항은 홀더의 스프링 접점입니다. 팔을 움직일 때 서보 어댑터 입력 전압이 처지면(INA226으로 확인) 커넥터가 아니라 <strong>용접 팩</strong>으로 바꿉니다.</li>
+<li><strong>BMS 연결:</strong> 3S BMS는 셀 사이 지점(B1·B2)에도 선을 이어야 셀마다 전압을 봅니다. 리드선이 2개뿐인 3구 직렬 홀더는 중간 지점이 나와 있지 않으므로, 셀 사이 금속판에 선을 납땜하거나, 1구 홀더 3개를 직렬로 잇거나, 니켈 스트립으로 용접합니다.</li>
+<li><strong>INA226 ×3:</strong> Pi 5 I2C(주소 3개)로 팩별 전압·전류를 읽어 잔량·전력을 실측합니다. 팩이 빠지거나 BMS가 끊으면 전압으로 바로 압니다.</li>
+<li><strong>접지:</strong> 세 팩의 −, 보조배터리 GND(USB 경유), NUCLEO GND를 <strong>한 점(별 접지)</strong>에서 모읍니다. 공통 접지가 없으면 PWM·서보 데이터 신호가 기준을 잃습니다. 모터 전류가 로직 GND를 지나지 않게 해서 엔코더 잡음도 줄입니다.</li>
+<li><strong>충전:</strong> <strong>셀별 충전기</strong>(셀을 빼서 한 셀씩 4.2V). 셀마다 충전하므로 셀 전압이 저절로 맞습니다. 충전은 <strong>보고 있을 때, 안 타는 바닥 위</strong>에서 합니다. 방화 백은 선택입니다.</li>
+</ul>
+<h3 id="s6-2"><small>6-2</small>정지와 차단 (하드웨어 비상정지 없음)</h3>
+<p>개정 D에서 비상정지 회로(비상정지 버튼, 릴레이 K1·K2·K3 자기유지, 리셋 버튼, 메인 스위치, SW 차단 MOSFET, PC817 상태 입력)를 뺐습니다. 대신 아래 세 겹으로 멈춥니다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>겹</th>
+<th>누가</th>
+<th>언제 동작</th>
+<th>어떻게 멈추나</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 자체 보호</td>
+<td>NUCLEO #2, 서보 MCU</td>
+<td>Pi·통신이 멈춰도</td>
+<td>바퀴: 명령이 200ms 끊기면 감속 정지. 팔: 마지막 목표 유지 + 토크 제한·과부하 보호. 주축: 다회전 스텝 모드라 정한 회전수에서 멈춤</td>
+</tr>
+<tr>
+<td>② 소프트웨어 정지</td>
+<td>Pi 5(<code>mode_manager</code>·<code>safety_supervisor</code>)</td>
+<td>Pi·통신이 살아 있을 때</td>
+<td>관제 웹 <strong>정지 버튼</strong>(또는 조작기 정지) → 모드 <code>STOP</code>: 바퀴 DISABLE, 팔 현재 자세 유지, 주축 정지. 해제는 관제의 <strong>정지 해제</strong> 뒤 확인 절차(소프트웨어 문서 6-4)</td>
+</tr>
+<tr>
+<td>③ 최후 수단</td>
+<td>사람</td>
+<td>언제나</td>
+<td><strong>XT30 분리</strong>(그 팩 회로 전체). BMS는 단락·과전류에서 스스로 끊음</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>왜 빼도 되나:</strong> 이 시제품은 사람이 옆에서 지켜보는 실내 시험용이고, 팔(SO-101)과 바퀴의 힘이 작습니다.</li>
+<li><strong>소프트웨어 정지의 한계:</strong> Pi와 통신이 살아 있어야 동작합니다. 그래서 ①이 맨 아래에서 받쳐 줘야 하고, 주축을 스텝 모드로 두는 이유도 여기에 있습니다(5-2).</li>
+<li><strong>산업 현장 로봇이라면</strong> 하드웨어 비상정지는 필수입니다. 버튼이 직접 모터 동력을 끊고(STO, Safe Torque Off), 자기유지 회로로 리셋 전 재가동을 막습니다. 나중에 붙인다면 자리는 팩(XT30)과 부하 사이(릴레이)입니다.</li>
+<li><strong>시험 시점:</strong> 정지 동작은 <strong>로봇 전원 계통에서 모터에 처음 전원을 넣기 전에</strong> 시험합니다(11장).</li>
+</ul>
+<h3 id="s6-3"><small>6-3</small>계층별 안전 동작</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>계층</th>
+<th>감시 대상</th>
+<th>이상일 때</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>팩마다(BMS)</td>
+<td>단락·과전류·과방전</td>
+<td>그 팩의 회로만 끊음</td>
+</tr>
+<tr>
+<td>서보 MCU(관절 1~5)</td>
+<td>자기 부하·온도, 토크 제한</td>
+<td>토크 제한·과부하 보호로 스스로 힘을 줄이거나 끔. 새 명령이 없으면 마지막 목표 유지. 주축은 정한 회전수에서 멈춤</td>
+</tr>
+<tr>
+<td>NUCLEO #2</td>
+<td>Pi 5 속도 명령(50Hz), 스톨·과전류</td>
+<td>명령이 200ms 끊기면 바퀴 감속 정지. 스톨·과전류·엔코더 이상(구동 전원이 빠져 출력 중 카운트 변화 없음 포함)은 래치 정지(FAULT)</td>
+</tr>
+<tr>
+<td>Pi 5 안전 감시</td>
+<td>로봇 모드(<code>STOP</code>), 팔 수납, NUCLEO·서보 응답, 팩 전압(INA226)</td>
+<td><code>STOP</code>이면 바퀴 0·차체 DISABLE, 팔 자세 유지, 주축 정지. 장치 이상이면 임무 일시정지. 체결 중 비트 빠짐·주축 서보 이상이면 팔·주축 정지(<code>NG_BIT</code>)</td>
+</tr>
+<tr>
+<td>Pi 5 임무 실행기</td>
+<td>서버 MQTT 연결</td>
+<td>지금 단계를 마치고 정지·대기, 재연결 시 쌓아 둔 보고 전송(9-7)</td>
+</tr>
+<tr>
+<td>사람</td>
+<td>—</td>
+<td>최후 수단: XT30 분리</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s6-4"><small>6-4</small>전력 예산 (실측으로 채울 표)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>레일</th>
+<th>부하</th>
+<th>메모</th>
+<th>소비 전력</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>보조배터리(로직)</td>
+<td>Pi 5 + 직결 USB 장치(손목 카메라, C920, 서보 어댑터 로직), USB 허브 + D2 + NUCLEO #2</td>
+<td>여러 포트를 동시에 쓰면 합계 5V 3A(15W)로 줄어듦. D2 0.5A(사양)</td>
+<td>실측</td>
+</tr>
+<tr>
+<td>팩 A</td>
+<td>바퀴 모터 드라이버 A</td>
+<td>바퀴 모터 스톨 전류 확인(D2)</td>
+<td>실측</td>
+</tr>
+<tr>
+<td>팩 B</td>
+<td>바퀴 모터 드라이버 B</td>
+<td>팩 A와 같음</td>
+<td>실측</td>
+</tr>
+<tr>
+<td>팩 C</td>
+<td>팔 서보 5개</td>
+<td>정지 시 작고, 움직일 때와 버틸 때 큼. <strong>주축 체결 끝의 정지 전류가 가장 큼</strong></td>
+<td>실측</td>
+</tr>
+<tr>
+<td>(로봇 밖) 모형 설비</td>
+<td>스텝 드라이버 + NEMA17, NUCLEO #1</td>
+<td>별도 어댑터(12V 또는 24V), 관제 PC USB. 로봇 배터리와 무관</td>
+<td>실측</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s7"><small>7</small>MCU 통신 (NUCLEO ↔ Pi 5 · 게이트웨이)</h2>
+<p>로봇에 실리는 MCU는 <strong>NUCLEO #2(차체) 하나</strong>입니다. 모형 설비의 NUCLEO #1도 <strong>같은 프레임 형식</strong>으로 관제 PC의 설비 게이트웨이와 통신합니다. 프로토콜 라이브러리 하나를 두 보드와 Pi·게이트웨이가 같이 씁니다.</p>
+<h3 id="s7-1"><small>7-1</small>시리얼 프레임 형식</h3>
+<p>나중에 CAN으로 바꿀 수 있게 <strong>CAN 프레임 모양(ID + 최대 8바이트)</strong>으로 맞춥니다.</p>
+<pre><code>| SOF 0xAA (1B) | ID (2B, little endian) | LEN (1B, 0~8) | DATA (0~8B) | CRC-16 (2B) |
+</code></pre>
+<ul>
+<li><strong>속도:</strong> 921,600bps로 시작합니다. NUCLEO의 ST-LINK 가상 COM 포트가 이 속도를 안정적으로 내는지 먼저 확인하고, 안 되면 460,800bps로 낮춥니다. 설비 가속도 데이터의 필요 대역은 "샘플링 속도 × 센서 수(2개) × 프레임 크기"이므로 샘플링 속도가 정해지면 여유를 다시 계산합니다.</li>
+<li><strong>시각:</strong> NUCLEO는 측정한 순간의 MCU 시각을 함께 보냅니다. Pi 5(또는 게이트웨이)는 받은 시각과 MCU 시각의 관계를 추정해 ROS 2 시각(또는 UTC)으로 바꿉니다.</li>
+</ul>
+<h3 id="s7-2"><small>7-2</small>메시지 ID 표 (초안)</h3>
+<p>0x1xx는 쓰지 않습니다(옛 공구 MCU용, 폐기).</p>
+<p><strong>로봇: NUCLEO #2(차체) ↔ Pi 5</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>방향</th>
+<th>이름</th>
+<th>주기</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x200</td>
+<td>Pi → 차체</td>
+<td>BASE_CMD</td>
+<td>50Hz</td>
+<td>좌·우 바퀴 목표 각속도(mrad/s, int16 ×2) + 순번(uint16). 명령 자체가 하트비트 역할</td>
+</tr>
+<tr>
+<td>0x201</td>
+<td>Pi → 차체</td>
+<td>BASE_CTRL</td>
+<td>요청 시</td>
+<td>ENABLE · DISABLE · 고장 해제</td>
+</tr>
+<tr>
+<td>0x210</td>
+<td>Pi → 차체</td>
+<td>BASE_CONFIG</td>
+<td>시작 시</td>
+<td>파라미터 번호, 값(float32): PI 이득, 가속 제한, 명령 타임아웃, 전류 한계</td>
+</tr>
+<tr>
+<td>0x281</td>
+<td>차체 → Pi</td>
+<td>BASE_ODOM</td>
+<td>100Hz</td>
+<td>좌·우 엔코더 카운터 원값(uint16 ×2, 넘침은 Pi에서 이어 붙임) + 측정 시각(µs, uint32)</td>
+</tr>
+<tr>
+<td>0x282</td>
+<td>차체 → Pi</td>
+<td>BASE_STATUS</td>
+<td>10Hz + 변화 시</td>
+<td>상태(DISABLED/ENABLED/FAULT), 고장 코드(래치: 명령 끊김·스톨·과전류·엔코더 이상), 명령 끊김 횟수</td>
+</tr>
+<tr>
+<td>0x2F0</td>
+<td>차체 → Pi</td>
+<td>BASE_INFO</td>
+<td>시작 시, 요청 시</td>
+<td>펌웨어 버전(git 커밋), 보드 종류</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>모형 설비: NUCLEO #1 ↔ 설비 게이트웨이(관제 PC) — 별도 묶음</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>방향</th>
+<th>이름</th>
+<th>주기</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x300</td>
+<td>게이트웨이 → 설비</td>
+<td>EQ_CMD</td>
+<td>요청 시</td>
+<td>동작(uint8: 원점 잡기 · 왕복 운전 · 정지 · 주차) + 축 회전 속도(0.01회전/초, uint16, 스텝 주파수로 변환) + 측정 켜기·끄기(uint8)</td>
+</tr>
+<tr>
+<td>0x301</td>
+<td>게이트웨이 → 설비</td>
+<td>EQ_CTRL</td>
+<td>요청 시</td>
+<td>ENABLE · DISABLE(드라이버 EN 끔) · 고장 해제</td>
+</tr>
+<tr>
+<td>0x310</td>
+<td>게이트웨이 → 설비</td>
+<td>EQ_CONFIG</td>
+<td>시작 시</td>
+<td>파라미터 번호, 값: 가속도계 출력 속도·범위·워터마크, 가감속 램프, 마이크로스텝 설정값(드라이버 핀으로 정하면 기록용), 리드, 스트로크 두 끝, 주차 위치, 원점 속도·제한 시간·물러남 거리</td>
+</tr>
+<tr>
+<td>0x381</td>
+<td>설비 → 게이트웨이</td>
+<td>EQ_BLOCK</td>
+<td>블록마다</td>
+<td>머리 프레임 8바이트(아래)</td>
+</tr>
+<tr>
+<td>0x382</td>
+<td>설비 → 게이트웨이</td>
+<td>EQ_SAMPLE</td>
+<td>블록마다 여러 개</td>
+<td>블록 안 순번 + 가속도 x·y·z(int16 ×3). 어느 센서인지는 앞 EQ_BLOCK이 정함</td>
+</tr>
+<tr>
+<td>0x384</td>
+<td>설비 → 게이트웨이</td>
+<td>EQ_STATUS</td>
+<td>주기 + 변화 시</td>
+<td>상태(DISABLED/ENABLED/FAULT), 동작 모드(원점 없음 · 원점 잡는 중 · 대기 · 왕복 운전 · 주차 이동), 고장 코드(래치), 센서별 연결 여부, 센서별 FIFO 넘침 수, 마지막 원점 오차(스텝, int16)</td>
+</tr>
+<tr>
+<td>0x385</td>
+<td>설비 → 게이트웨이</td>
+<td>EQ_POS</td>
+<td>10Hz</td>
+<td>현재 위치(원점 기준 스텝, int32) + 현재 스텝 주파수(uint16) + 원점 스위치 상태</td>
+</tr>
+<tr>
+<td>0x3F0</td>
+<td>설비 → 게이트웨이</td>
+<td>EQ_INFO</td>
+<td>시작 시, 요청 시</td>
+<td>펌웨어 버전(git 커밋), 보드 종류</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>EQ_BLOCK</code> 머리 프레임 (8바이트에 맞춤)</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>바이트</th>
+<th>필드</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>블록 순번</td>
+<td>uint8, 넘치면 0부터 다시. 빠진 블록 확인용</td>
+</tr>
+<tr>
+<td>1</td>
+<td>플래그</td>
+<td>bit0 센서(0 = S_A, 1 = S_B), bit1~2 운동 상태(0 정지 · 1 가속 · 2 등속 · 3 감속), bit3 방향(0 = +, 1 = −)</td>
+</tr>
+<tr>
+<td>2~5</td>
+<td>첫 샘플 시각</td>
+<td>µs, uint32</td>
+</tr>
+<tr>
+<td>6~7</td>
+<td>블록 동안 출력한 스텝 수</td>
+<td>uint16. 축 회전 주파수 계산과 탈조 확인</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>블록 하나의 샘플 수는 워터마크(<code>EQ_CONFIG</code>)로 고정합니다. 펌웨어는 워터마크만큼만 읽고, 남은 샘플은 다음 블록이 됩니다. 그래서 머리 프레임에 샘플 수를 넣지 않고 8바이트에 맞춥니다.</li>
+<li>게이트웨이는 운동 상태가 <strong>등속</strong>인 블록만 분석하고, 방향별로 따로 비교합니다.</li>
+</ul>
+<p><strong>고장 코드 (<code>EQ_STATUS</code>, 래치)</strong>: 원점 제한 시간 초과(스위치가 안 눌림), 운전 중 원점 스위치 눌림(셈이 틀어짐 = 탈조 의심), 이동 한계 밖 명령, 프레임 오류 연속. 센서가 끊긴 것은 고장이 아니라 센서별 연결 여부로 알립니다.</p>
+<p>메시지 이름과 필드는 <code>interfaces/mcu/messages.yaml</code> 한 곳에서 정의하고, 소프트웨어 문서 4-3의 표와 같습니다.</p>
+<ul>
+<li><strong>원시값을 보내는 이유:</strong> NUCLEO #2는 누적 카운트와 측정 시각만 보내고, <code>/odom</code> 적분은 Pi에서 합니다(diff_drive 방식). 그래야 바퀴 지름·간격 보정을 펌웨어를 다시 굽지 않고 Pi 설정에서 바꿀 수 있습니다.</li>
+</ul>
+<h3 id="s7-3"><small>7-3</small>NUCLEO 공통 동작</h3>
+<ul>
+<li><strong>상태 기계(CiA 402를 줄인 것):</strong> DISABLED(출력 없음) → ENABLED(루프 동작) → FAULT(래치, 고장 해제 명령 전까지 출력 없음). 켜질 때와 리셋 뒤 기본은 DISABLED입니다. NUCLEO #1은 ENABLED 안에 동작 모드(원점 없음 → 원점 잡는 중 → 대기 ↔ 왕복 운전 · 주차 이동)를 둡니다.</li>
+<li><strong>명령이 끊기면 정지:</strong> 통신 워치독(명령 타임아웃) + 독립 워치독(IWDG) + 기본값 정지. 펌웨어가 멈춰도 출력이 꺼지게 합니다.<ul>
+<li><strong>예외: NUCLEO #1의 명령 끊김.</strong> 게이트웨이가 끊겨도 설비는 마지막 명령대로 계속 운전합니다(실제 공장 설비처럼). DISABLED였다면 DISABLED를 유지합니다. IWDG 재시작 뒤에는 DISABLED · 원점 없음으로 시작합니다.</li>
+</ul>
+</li>
+<li><strong>즉시 보호:</strong> 스톨·과전류는 MCU가 바로 끊고 래치합니다. 판단은 Pi로 올려 보냅니다.</li>
+</ul>
+<h2 id="s8"><small>8</small>로봇 컴퓨터 소프트웨어 구성 (ROS 2 노드)</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>층</th>
+<th>노드</th>
+<th>역할</th>
+<th>주요 입출력</th>
+<th>비고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>외부 연결</td>
+<td><code>mqtt_bridge</code></td>
+<td>서버 통신(VDA 5050 방식)</td>
+<td>ROS 2 ↔ MQTT(9-3)</td>
+<td>끊기면 쌓았다가 재연결 시 전송(store-and-forward)</td>
+</tr>
+<tr>
+<td>외부 연결</td>
+<td><code>web_video_server</code></td>
+<td>영상 중계</td>
+<td>이미지 토픽 → HTTP MJPEG</td>
+<td></td>
+</tr>
+<tr>
+<td>외부 연결</td>
+<td><code>recorder</code></td>
+<td>기록</td>
+<td>rosbag2(MCAP)</td>
+<td>Pi에서는 영상을 MJPEG 그대로 저장</td>
+</tr>
+<tr>
+<td>외부 연결</td>
+<td><code>policy_bridge</code></td>
+<td>정책 브리지(<strong>조건부</strong>)</td>
+<td>관측 → GPU PC 정책 서버, 동작 묶음 → ros2_control 목표</td>
+<td>학습 스킬을 쓸 때만</td>
+</tr>
+<tr>
+<td>임무</td>
+<td><code>mission_executor</code></td>
+<td>행동 트리 실행</td>
+<td>지시(order) → 스킬 호출, 결과 → 이벤트</td>
+<td><strong>로컬 실행 모드</strong>(서버 없이 시나리오 실행) 포함</td>
+</tr>
+<tr>
+<td>임무</td>
+<td><code>mode_manager</code></td>
+<td>모드 관리</td>
+<td></td>
+<td>주행 중 팔 수납 강제, 정지(<code>STOP</code>) 뒤 복귀 절차</td>
+</tr>
+<tr>
+<td>스킬</td>
+<td><code>nav2</code>, <code>docking_server</code></td>
+<td>주행·도킹</td>
+<td><code>/cmd_vel</code>, 도킹 액션</td>
+<td></td>
+</tr>
+<tr>
+<td>스킬</td>
+<td><code>move_group</code>(MoveIt)</td>
+<td>팔 경로</td>
+<td>관절 궤적</td>
+<td>계획 그룹 = 관절 1~4. 비트는 부착 물체로 반영</td>
+</tr>
+<tr>
+<td>스킬</td>
+<td><code>bit_manager</code></td>
+<td>비트 관리자</td>
+<td><code>ChangeBit</code> 액션, 포켓 표, 툴 세터 측정 → <code>/bit/state</code>, TF <code>tool0</code> → <code>tool_tcp</code></td>
+<td>5-4 순서, 스크립트 동작</td>
+</tr>
+<tr>
+<td>스킬</td>
+<td>작업 스킬</td>
+<td>볼트 확인(토크 마킹), 체결(정렬 → 결합 → 5번 관절 회전(토크 한계) → 정지 감지), 수납</td>
+<td>액션</td>
+<td>학습 스킬과 같은 액션 인터페이스</td>
+</tr>
+<tr>
+<td>추정·인식</td>
+<td><code>slam_toolbox</code></td>
+<td>지도·위치 추정</td>
+<td><code>/scan</code> → <code>map</code>↔<code>odom</code></td>
+<td></td>
+</tr>
+<tr>
+<td>추정·인식</td>
+<td><code>robot_localization</code></td>
+<td>EKF</td>
+<td><code>/odom/wheel</code> + IMU 자이로 z → <code>/odom</code></td>
+<td></td>
+</tr>
+<tr>
+<td>추정·인식</td>
+<td><code>apriltag_ros</code> ×2</td>
+<td>머리·손목 태그 인식</td>
+<td>→ 설비 마커 자세</td>
+<td>5~10Hz로 제한</td>
+</tr>
+<tr>
+<td>드라이버</td>
+<td><code>base_bridge</code></td>
+<td>차체 브리지(NUCLEO #2)</td>
+<td><code>/cmd_vel</code> → 바퀴 속도, 누적 카운트 + 시각 → <code>/odom/wheel</code></td>
+<td><code>/odom</code> 적분은 Pi에서(diff_drive 방식)</td>
+</tr>
+<tr>
+<td>드라이버</td>
+<td><code>controller_manager</code> + 버스 드라이버</td>
+<td><strong>서보 버스의 유일한 주인</strong></td>
+<td><code>so101_arm</code>(관절 1~5) ↔ <code>/joint_states</code>. 제어기: <code>arm_controller</code>(관절 1~4) + <code>spindle_controller</code>(관절 5, 주축)</td>
+<td>버스 드라이버가 시리얼 포트를 혼자 엶. LeRobot은 버스를 직접 열지 않음</td>
+</tr>
+<tr>
+<td>드라이버</td>
+<td><code>tool_setter</code></td>
+<td>툴 세터</td>
+<td>GPIO 입력(libgpiod) → <code>/tool_setter/contact</code>(눌림 여부 + 측정 시각)</td>
+<td></td>
+</tr>
+<tr>
+<td>드라이버</td>
+<td><code>power_monitor</code></td>
+<td>팩 전압·전류</td>
+<td>INA226 ×3(I2C) → <code>/power/packs</code></td>
+<td>잔량·전력 실측</td>
+</tr>
+<tr>
+<td>드라이버</td>
+<td><code>d2_driver</code></td>
+<td>라이다</td>
+<td>→ <code>/scan</code>, <code>/lidar/points</code></td>
+<td>자체 작성(<code>mm_drivers</code>). 지금은 2D <code>/scan</code>만, <code>/lidar/points</code>는 쓰는 곳이 생기면</td>
+</tr>
+<tr>
+<td>드라이버</td>
+<td><code>realsense2_camera</code></td>
+<td>손목 카메라(D405)</td>
+<td>→ <code>/wrist/*</code></td>
+<td>깊이·색 맞춤(align)과 점구름을 꺼 둠</td>
+</tr>
+<tr>
+<td>드라이버</td>
+<td><code>usb_cam</code></td>
+<td>C920 Pro</td>
+<td>→ <code>/head/image_raw</code></td>
+<td>시작 시 초점·노출·화이트밸런스·전원 주파수(60Hz)를 고정하고, 30fps 유지 설정(<code>exposure_dynamic_framerate=0</code>)</td>
+</tr>
+<tr>
+<td>드라이버</td>
+<td><code>bno055</code></td>
+<td>IMU</td>
+<td>→ <code>/imu/data</code></td>
+<td>UART 모드</td>
+</tr>
+<tr>
+<td>안전</td>
+<td><code>safety_supervisor</code></td>
+<td>안전 감시</td>
+<td>로봇 모드·팔 수납, NUCLEO·서보 응답, 팩 전압(INA226)</td>
+<td><code>STOP</code>이면 속도 0·차체 DISABLE 요청</td>
+</tr>
+<tr>
+<td>디버그</td>
+<td><code>foxglove_bridge</code></td>
+<td>개발 중 화면 확인</td>
+<td>WebSocket</td>
+<td>시연 경로가 아님</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Pi 5 부하:</strong> 실시간 루프는 Pi 5에 없습니다(모두 NUCLEO와 서보 안). Pi 5는 <strong>늦어도 사고가 나지 않는 일만</strong> 합니다. 그래도 라이다, 카메라 두 대, 주행·지도, 태그 인식, 영상 전송, 기록을 한꺼번에 돌리면 빠듯할 수 있으므로 다음과 같이 대응합니다.</p>
+<ol>
+<li>액티브 쿨러, <code>controller_manager</code>의 실행 우선순위를 높게</li>
+<li>카메라 설정(해상도·프레임 고정), 태그 인식 주기·해상도 낮춤</li>
+<li>영상 전송 해상도 낮춤</li>
+<li>무거운 추론은 GPU PC로(정책 서버)</li>
+</ol>
+<p><strong>Pi 5에는 하드웨어 H.264 인코더가 없습니다.</strong> 영상은 MJPEG이나 낮은 해상도로 보냅니다.</p>
+<h2 id="s9"><small>9</small>타 파트와의 인터페이스 (계약)</h2>
+<figure><div class="scroll"><svg viewBox="0 0 1120 580" role="img" aria-label="전용 공유기를 중심으로 로봇은 무선, 관제 PC와 GPU PC는 유선으로 연결되고, 로봇은 관제 PC와 MQTT·HTTP·시간 동기로, GPU PC와는 조건부 정책 연결로 통신하며, 모형 설비는 USB로 관제 PC의 설비 게이트웨이에 붙고, EC2와 H100은 시연 경로 밖에 있는 외부 통신도">
+  <defs>
+    <marker id="n-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-net"/></marker>
+    <marker id="n-usb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-usb"/></marker>
+  </defs>
+
+  <rect x="20" y="20" width="875" height="545" class="zone"/>
+  <text x="34" y="40" class="loc">시연 망 · 전용 공유기 · 5GHz · 인터넷 불필요 · 고정 IP</text>
+  <rect x="915" y="20" width="185" height="545" class="zone2"/>
+  <text x="929" y="40" class="loc">시연 경로 밖</text>
+
+  <!-- robot -->
+  <rect x="30" y="60" width="240" height="352" class="box"/>
+  <text x="42" y="76" class="loc">로봇 · 무선</text>
+  <text x="42" y="94" class="t">Raspberry Pi 5</text>
+  <rect x="44" y="105" width="212" height="30" class="chip"/><text x="54" y="124" class="t12">MQTT 브리지</text><text x="248" y="124" class="tmm" text-anchor="end">mqtt_bridge</text>
+  <rect x="44" y="150" width="212" height="30" class="chip"/><text x="54" y="169" class="t12">근거 이미지 업로드</text><text x="248" y="169" class="tmm" text-anchor="end">HTTP</text>
+  <rect x="44" y="195" width="212" height="30" class="chip"/><text x="54" y="214" class="t12">영상 중계</text><text x="248" y="214" class="tmm" text-anchor="end">web_video_server</text>
+  <rect x="44" y="240" width="212" height="30" class="chip"/><text x="54" y="259" class="t12">시간 동기</text><text x="248" y="259" class="tmm" text-anchor="end">chrony</text>
+  <rect x="44" y="285" width="212" height="30" class="chip"/><text x="54" y="304" class="t12">정책 브리지</text><text x="248" y="304" class="tmm" text-anchor="end">policy_bridge</text>
+  <rect x="44" y="330" width="212" height="30" class="chip"/><text x="54" y="349" class="t12">기록</text><text x="248" y="349" class="tmm" text-anchor="end">rosbag2 MCAP</text>
+  <text x="42" y="381" class="ts">ROS 2 DDS는 로봇 안에만 (LOCALHOST)</text>
+  <text x="42" y="398" class="ts">디버그 때만 foxglove_bridge</text>
+
+  <!-- router -->
+  <rect x="370" y="60" width="80" height="310" class="box"/>
+  <text x="410" y="80" class="t12 mid">전용 공유기</text>
+  <text x="410" y="96" class="ts mid">5GHz</text>
+  <text x="320" y="76" class="loc mid">무선 (Wi-Fi)</text>
+  <text x="515" y="76" class="loc mid">유선</text>
+
+  <!-- control PC -->
+  <rect x="580" y="60" width="300" height="320" class="box"/>
+  <text x="592" y="76" class="loc">관제 PC · 로컬 서버 · 유선</text>
+  <text x="592" y="94" class="t">관제 PC</text>
+  <rect x="594" y="105" width="272" height="30" class="chip"/><text x="604" y="124" class="t12">MQTT 브로커</text><text x="858" y="124" class="ts" text-anchor="end">지시·상태·이벤트·즉시 명령</text>
+  <rect x="594" y="150" width="272" height="30" class="chip"/><text x="604" y="169" class="t12">백엔드 · DB</text><text x="858" y="169" class="ts" text-anchor="end">Spring Boot · 이력·근거</text>
+  <rect x="594" y="195" width="272" height="30" class="chip"/><text x="604" y="214" class="t12">관제 웹</text><text x="858" y="214" class="ts" text-anchor="end">3D 트윈·영상·승인·중단</text>
+  <rect x="594" y="240" width="272" height="30" class="chip"/><text x="604" y="259" class="t12">시간 서버</text><text x="858" y="259" class="tmm" text-anchor="end">chrony</text>
+  <rect x="594" y="285" width="272" height="30" class="chip"/><text x="604" y="304" class="t12">사전 검증</text><text x="858" y="304" class="ts" text-anchor="end">MoveIt 도달성·충돌</text>
+  <rect x="594" y="330" width="272" height="30" class="chip"/><text x="604" y="349" class="t12">설비 게이트웨이</text><text x="858" y="349" class="ts" text-anchor="end">FFT·이상 점수 → MQTT</text>
+
+  <!-- links: robot (wireless, dashed) -> router -> control PC (wired) -->
+  <line x1="258" y1="120" x2="370" y2="120" class="w w-net dash" marker-start="url(#n-net)"/>
+  <line x1="450" y1="120" x2="592" y2="120" class="w w-net" marker-end="url(#n-net)"/>
+  <text x="276" y="113" class="lab l-net">MQTT</text>
+
+  <line x1="256" y1="165" x2="370" y2="165" class="w w-net dash"/>
+  <line x1="450" y1="165" x2="592" y2="165" class="w w-net" marker-end="url(#n-net)"/>
+  <text x="276" y="158" class="labk l-net">HTTP 업로드</text>
+
+  <line x1="256" y1="210" x2="370" y2="210" class="w w-net dash"/>
+  <line x1="450" y1="210" x2="592" y2="210" class="w w-net" marker-end="url(#n-net)"/>
+  <text x="276" y="203" class="lab l-net">HTTP MJPEG</text>
+
+  <line x1="370" y1="255" x2="258" y2="255" class="w w-net dash" marker-end="url(#n-net)"/>
+  <line x1="450" y1="255" x2="594" y2="255" class="w w-net"/>
+  <text x="276" y="248" class="lab l-net">NTP</text>
+
+  <line x1="258" y1="300" x2="370" y2="300" class="w w-net dash" marker-start="url(#n-net)"/>
+  <text x="276" y="293" class="labk l-net">정책 · 조건부</text>
+
+  <!-- router -> GPU PC (wired) -->
+  <line x1="410" y1="370" x2="410" y2="448" class="w w-net" marker-end="url(#n-net)"/>
+  <text x="418" y="400" class="labk l-net">관측 ↔ 동작 묶음 (조건부)</text>
+  <text x="418" y="416" class="labk l-net">sim-01도 같은 MQTT 계약</text>
+
+  <rect x="300" y="450" width="240" height="82" class="box"/>
+  <text x="312" y="466" class="loc">GPU PC · RTX 5080 · 유선</text>
+  <text x="312" y="485" class="t">정책 서버 (조건부)</text>
+  <text x="312" y="502" class="ts">LeRobot 비동기 추론</text>
+  <text x="312" y="518" class="ts">Isaac Sim · LeIsaac · Gazebo</text>
+
+  <!-- model equipment -> control PC (USB) -->
+  <rect x="580" y="450" width="300" height="100" class="box"/>
+  <text x="592" y="466" class="loc">모형 설비 · 시연장 · 체결부 3곳(M4)</text>
+  <text x="592" y="485" class="t">NUCLEO #1</text>
+  <text x="592" y="502" class="ts">NEMA17 리드 스크류 이송축 · 원점 스위치</text>
+  <text x="592" y="518" class="ts">가속도계 ×2(모터 브래킷 · 필로우 블록 B)</text>
+  <text x="592" y="536" class="ts">로봇이 꺼져도 설비 감시는 계속</text>
+  <line x1="800" y1="450" x2="800" y2="362" class="w w-usb" marker-start="url(#n-usb)" marker-end="url(#n-usb)"/>
+  <text x="808" y="403" class="lab l-usb">USB 시리얼 · 7장 프레임</text>
+  <text x="808" y="418" class="labk l-usb">진동 블록 ↑ · 운전 명령 ↓</text>
+
+  <!-- outside demo path -->
+  <rect x="930" y="60" width="155" height="100" class="box-d"/>
+  <text x="942" y="76" class="loc">AWS EC2</text>
+  <text x="942" y="95" class="t">개발·스테이징</text>
+  <text x="942" y="113" class="ts">같은 compose를</text>
+  <text x="942" y="129" class="ts">설정 하나로 전환</text>
+  <rect x="930" y="185" width="155" height="100" class="box-d"/>
+  <text x="942" y="201" class="loc">GPU 서버</text>
+  <text x="942" y="220" class="t">H100</text>
+  <text x="942" y="238" class="ts">큰 모델 학습</text>
+  <text x="942" y="254" class="ts">Cosmos 증강 (조건부)</text>
+  <text x="942" y="320" class="ts">시연 중에는 쓰지 않음</text>
+  <text x="942" y="337" class="ts">데이터·정책은 파일로</text>
+  <text x="942" y="354" class="ts">Isaac Sim은 H100 미지원</text>
+  <text x="942" y="371" class="ts">→ RTX 5080에서 실행</text>
+</svg></div><figcaption><b>로봇 밖 통신(시연 망).</b> 전용 공유기에 로봇은 무선, 관제 PC와 GPU PC는 유선으로 붙습니다. 모형 설비(NEMA17 리드 스크류 이송축 · 원점 스위치 · 가속도계 2개)는 USB로 관제 PC의 설비 게이트웨이에 연결되어 진동 블록을 보내고 운전 명령을 받습니다. EC2와 H100은 시연 경로 밖에 둡니다.</figcaption></figure>
+<h3 id="s9-1"><small>9-1</small>시연 배포와 네트워크</h3>
+<p>시연은 <strong>인터넷 없이 시연장 안에서 끝나도록</strong> 배포합니다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>기기</th>
+<th>연결</th>
+<th>하는 일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>전용 공유기</strong></td>
+<td>5GHz, 인터넷 불필요, 고정 IP</td>
+<td>시연 망의 중심. 무선은 로봇만 씀</td>
+</tr>
+<tr>
+<td>로봇(Pi 5)</td>
+<td>Wi-Fi</td>
+<td>실행 판단, 현장 근거 수집. ROS 2는 로봇 안에서만</td>
+</tr>
+<tr>
+<td><strong>관제 PC = 로컬 서버</strong></td>
+<td>유선</td>
+<td>MQTT 브로커, 백엔드(Spring Boot, Java), DB, 관제 웹 화면(3D 트윈·영상·승인·중단), 사전 검증 서비스(MoveIt), 설비 게이트웨이, 시간 서버(chrony)</td>
+</tr>
+<tr>
+<td><strong>GPU PC</strong>(RTX 5080)</td>
+<td>유선</td>
+<td>정책 서버(LeRobot 비동기 추론, 조건부), Isaac Sim·LeIsaac, Gazebo</td>
+</tr>
+<tr>
+<td>모형 설비(NUCLEO #1)</td>
+<td>USB → 관제 PC</td>
+<td>설비 샘플링, 스텝 모터 원점·왕복·속도 제어</td>
+</tr>
+<tr>
+<td><strong>시연 경로 밖</strong></td>
+<td>—</td>
+<td>EC2(개발·스테이징, 같은 compose를 설정 하나로 전환), GPU 서버(H100)(학습, Cosmos 증강은 조건부). Isaac Sim은 RT 코어가 없는 H100에서 지원되지 않으므로 Isaac은 RTX 5080에서 돌림</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>연결 표</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>연결</th>
+<th>방식</th>
+<th>오가는 것</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>로봇 ↔ 관제 PC</td>
+<td>Wi-Fi, MQTT</td>
+<td>지시, 상태, 즉시 명령, 이벤트</td>
+</tr>
+<tr>
+<td>로봇 → 관제 PC</td>
+<td>HTTP</td>
+<td>영상(<code>web_video_server</code> MJPEG), 근거 이미지 업로드</td>
+</tr>
+<tr>
+<td>로봇 ↔ GPU PC</td>
+<td>정책 서버 연결(LeRobot 비동기 추론)</td>
+<td>학습 스킬 실행 때만: 관측 ↔ 동작 묶음</td>
+</tr>
+<tr>
+<td>로봇 ← 관제 PC</td>
+<td>NTP(chrony)</td>
+<td>시각 맞춤</td>
+</tr>
+<tr>
+<td>NUCLEO #1 ↔ 관제 PC</td>
+<td>USB 시리얼(7장 프레임)</td>
+<td>가속도 블록(센서 2개), 설비 모터 상태·위치 / (반대 방향) 운전 명령</td>
+</tr>
+<tr>
+<td>NUCLEO #2 ↔ Pi 5</td>
+<td>USB 시리얼(7장, CAN 프레임 형식)</td>
+<td>바퀴 속도 명령, 누적 카운트 + 시각</td>
+</tr>
+<tr>
+<td>Pi 5 ↔ 서보</td>
+<td>TTL 반이중 버스</td>
+<td>팔 관절 1~5(5번 = 주축)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ROS 2 DDS는 로봇 안에만 둡니다.</strong> <code>ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST</code>로 설정해 같은 망의 다른 PC와 섞이지 않게 합니다. 로봇 밖으로는 MQTT, HTTP, 정책 서버 연결, (디버그 때만) <code>foxglove_bridge</code>가 나갑니다.</li>
+</ul>
+<h3 id="s9-2"><small>9-2</small>판단 계층</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>계층</th>
+<th>위치</th>
+<th>정하는 것</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>업무 판단</td>
+<td>서버(백엔드)</td>
+<td>판단 1 출동할지, 판단 2 실제 문제인지(+사람 승인), 판단 4 작업을 마감할지(진동이 기준선으로 돌아왔는지)</td>
+</tr>
+<tr>
+<td>근거 분석</td>
+<td>설비 게이트웨이, (선택) AI</td>
+<td>진동 특징값·이상 점수, 영상 분석. <strong>결정권 없음</strong></td>
+</tr>
+<tr>
+<td>실행 판단</td>
+<td>로봇 Pi 5</td>
+<td>경로·도킹·비트 교환 순서·스킬 실행, 판단 3 단계 안 재시도(정해진 횟수 후 서버 보고), 통신이 끊겼을 때의 동작, 현장 근거 수집과 1차 판정</td>
+</tr>
+<tr>
+<td>반사</td>
+<td>NUCLEO, 서보 MCU</td>
+<td>속도·위치 루프, 명령 타임아웃, 과부하 보호, 토크 제한</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>
+<p><strong>하드웨어 차단 계층은 없습니다(개정 D).</strong> 반사 계층이 맨 아래이고, 최후 수단은 사람이 XT30을 뽑는 것입니다(6-2).</p>
+</li>
+<li>
+<p><strong>원칙:</strong> 필요한 정보를 다 가진 가장 낮은 계층에서 결정합니다. 마감 시간이 짧을수록 아래로 내립니다. 네트워크가 끊겨도 로봇은 안전하고, 지금 단계를 마치거나 멈춥니다. 서버가 로봇을 실시간으로 조종하지 않습니다. 판단마다 주인은 하나입니다.</p>
+</li>
+<li><strong>지시 방식(VDA 5050 방식):</strong> 지시(order) 안에는 조건 분기를 넣지 않습니다. 서버는 결과 보고를 보고 다음 지시를 새로 보냅니다. 일시정지·재개·취소와 <strong>정지(<code>stop</code>)·정지 해제(<code>clearStop</code>)</strong>는 즉시 명령(instantActions)으로 보냅니다(FR-23).</li>
+<li><strong>비트 선택:</strong> 어떤 비트를 쓸지는 서버가 지시에 담습니다. 서버는 <strong>체결 볼트 표</strong>에서 볼트에 맞는 비트를 찾습니다(CMMS 작업 지시에 필요 공구가 적히는 것과 같음). 정비 지시에는 항상 교체 단계를 넣고, 같은 비트가 이미 달려 있으면 로봇이 바로 성공으로 처리합니다(FR-06).</li>
+</ul>
+<h3 id="s9-3"><small>9-3</small>서버·관제: MQTT</h3>
+<p><strong>연결:</strong> 로봇과 설비 게이트웨이 → 관제 PC의 MQTT 브로커(장치별 계정). 주제 구조는 AGV 표준 VDA 5050(MQTT 기반)을 참고했습니다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>주제</th>
+<th>방향</th>
+<th>QoS</th>
+<th>보존(retain)</th>
+<th>주기</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mm/v1/{robotId}/connection</code></td>
+<td>로봇 → 서버</td>
+<td>1</td>
+<td>O</td>
+<td>변화 시</td>
+<td>ONLINE / OFFLINE. 비정상 종료 시 브로커가 OFFLINE을 대신 발행(Last Will)</td>
+</tr>
+<tr>
+<td><code>mm/v1/{robotId}/state</code></td>
+<td>로봇 → 서버</td>
+<td>1</td>
+<td>O</td>
+<td>1Hz + 변화 시</td>
+<td>모드, 지시 진행(단계), 위치, 달린 비트·비트 상태, 배터리(팩별), 오류 목록. 정지 상태는 모드(<code>STOP</code>)로</td>
+</tr>
+<tr>
+<td><code>mm/v1/{robotId}/telemetry/joints</code></td>
+<td>로봇 → 서버</td>
+<td>0</td>
+<td>X</td>
+<td>10Hz</td>
+<td>팔 관절 5개(5번 = 주축)(섀도우 트윈용)</td>
+</tr>
+<tr>
+<td><code>mm/v1/{robotId}/telemetry/base</code></td>
+<td>로봇 → 서버</td>
+<td>0</td>
+<td>X</td>
+<td>10Hz</td>
+<td>지도 좌표 x·y·θ, 속도</td>
+</tr>
+<tr>
+<td><code>mm/v1/{robotId}/telemetry/bit</code></td>
+<td>로봇 → 서버</td>
+<td>0</td>
+<td>X</td>
+<td>10Hz</td>
+<td>비트 ID, 주축(5번) 위치·속도·부하, 누적 회전수, 포켓 표</td>
+</tr>
+<tr>
+<td><code>mm/v1/{robotId}/event</code></td>
+<td>로봇 → 서버</td>
+<td>1</td>
+<td>X</td>
+<td>발생 시</td>
+<td>비트 교체 결과, <strong>현장 확인 결과</strong>(근거 이미지 주소), <strong>체결 결과</strong>, 고장, 정지(<code>STOP</code> 진입·해제)</td>
+</tr>
+<tr>
+<td><code>mm/v1/{robotId}/order</code></td>
+<td>서버 → 로봇</td>
+<td>1</td>
+<td>X</td>
+<td>지시 시</td>
+<td>지시(작업 단계 목록, 쓸 비트 포함)</td>
+</tr>
+<tr>
+<td><code>mm/v1/{robotId}/instantActions</code></td>
+<td>서버 → 로봇</td>
+<td>1</td>
+<td>X</td>
+<td>지시 시</td>
+<td>일시정지·재개·취소, 정지(<code>stop</code>)·정지 해제(<code>clearStop</code>)</td>
+</tr>
+<tr>
+<td><code>mm/v1/equipment/{equipmentId}/telemetry/vibration</code></td>
+<td>게이트웨이 → 서버</td>
+<td>0</td>
+<td>X</td>
+<td>등속 구간마다</td>
+<td>센서별(S_A·S_B) 진동 특징값, 이상 점수, 축 회전 속도·방향(가끔 원본 스냅샷)</td>
+</tr>
+<tr>
+<td><code>mm/v1/equipment/{equipmentId}/state</code></td>
+<td>게이트웨이 → 서버</td>
+<td>1</td>
+<td>O</td>
+<td>변화 시</td>
+<td>설비 모드(<code>DISABLED</code>·<code>NO_HOME</code>·<code>HOMING</code>·<code>IDLE</code>·<code>RUNNING</code>·<code>PARKING</code>·<code>FAULT</code>), 원점 확정 여부, 이송 블록 위치, 축 회전 속도, 마지막 명령 ID, 센서 연결(S_A·S_B), 모의/실측 구분. 게이트웨이 연결(LWT)</td>
+</tr>
+<tr>
+<td><code>mm/v1/equipment/{equipmentId}/event</code></td>
+<td>게이트웨이 → 서버</td>
+<td>1</td>
+<td>X</td>
+<td>발생 시</td>
+<td>이상 점수 임계값 넘음·복귀, 명령 완료·거절(<code>CMD_DONE</code>·<code>CMD_REJECTED</code>), 설비 고장, 원점 오차, 센서 끊김, FIFO 넘침</td>
+</tr>
+<tr>
+<td><code>mm/v1/equipment/{equipmentId}/cmd</code></td>
+<td>서버 → 게이트웨이</td>
+<td>1</td>
+<td>X</td>
+<td>지시 시</td>
+<td><strong>설비 운전 명령(개정 E):</strong> <code>ENABLE</code>·<code>HOME</code>·<code>RUN</code>(축 회전 속도)·<code>STOP</code>·<code>PARK</code>·<code>DISABLE</code>·<code>CLEAR_FAULT</code> + 명령 ID</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>공통 규칙</strong></p>
+<ul>
+<li><strong>단위:</strong> SI 단위(m, rad, N·m, s)</li>
+<li><strong>시각:</strong> UTC epoch 밀리초. 로봇·관제 PC·GPU PC는 관제 PC의 시간 서버(chrony)에 시각을 맞춥니다.</li>
+<li><strong>좌표:</strong> <code>map</code> 좌표계</li>
+<li><strong>필드:</strong> 모든 메시지에 <code>schemaVersion</code>, <code>ts</code>, 그리고 <code>robotId</code> 또는 <code>equipmentId</code>를 넣습니다.</li>
+<li><strong>모의/실측 구분:</strong> 설비 데이터에는 <code>dataSource</code>(<code>MEASURED</code> / <code>SIMULATED</code>)를 넣습니다(FR-01, NFR-04).</li>
+<li><strong>ID 소유권:</strong> 설비 ID(<code>equipmentId</code>)와 볼트 ID(<code>boltId</code>)는 <strong>서버 팀의 자산 등록부가 원본</strong>이고, 로봇과 게이트웨이는 참조만 합니다.</li>
+<li><strong>체결 볼트 표:</strong> 설비 등록부의 일부로 <strong>서버 DB가 원본</strong>이고, 로봇은 사본(<code>equipment_cache.yaml</code>)을 씁니다. 항목: bolt_id, equipment_id, joint, 머리 종류·크기, bit_id, 볼트 위치(설비 마커 기준), 기대 회전수 범위, 토크 마킹 기준 이미지.</li>
+<li><strong>큰 데이터는 MQTT에 싣지 않습니다.</strong> 근거 이미지는 HTTP로 올리고 이벤트에는 주소만 넣습니다.</li>
+</ul>
+<p><strong>지시 예시</strong> (서버 → 로봇, 정비 지시. 현장 확인과 승인, 사전 검증이 끝난 뒤)</p>
+<pre><code class="language-json">{
+  &quot;schemaVersion&quot;: &quot;1.0&quot;,
+  &quot;orderId&quot;: &quot;ORD-0008&quot;,
+  &quot;workOrderId&quot;: &quot;WO-2026-0042&quot;,
+  &quot;orderType&quot;: &quot;MAINTENANCE&quot;,
+  &quot;equipmentId&quot;: &quot;EQ-LIN-01&quot;,
+  &quot;bitId&quot;: &quot;HEX3&quot;,
+  &quot;validationId&quot;: &quot;VAL-0031&quot;,
+  &quot;steps&quot;: [
+    { &quot;seq&quot;: 1, &quot;action&quot;: &quot;CHANGE_BIT&quot;, &quot;params&quot;: { &quot;bitId&quot;: &quot;HEX3&quot; } },
+    { &quot;seq&quot;: 2, &quot;action&quot;: &quot;NAVIGATE&quot;,   &quot;params&quot;: { &quot;target&quot;: &quot;EQ-LIN-01.dock&quot; } },
+    { &quot;seq&quot;: 3, &quot;action&quot;: &quot;DOCK&quot;,       &quot;params&quot;: { &quot;tagId&quot;: 11 } },
+    { &quot;seq&quot;: 4, &quot;action&quot;: &quot;FASTEN&quot;,     &quot;params&quot;: { &quot;boltIds&quot;: [&quot;EQ-LIN-01-B01&quot;], &quot;bitId&quot;: &quot;HEX3&quot; } },
+    { &quot;seq&quot;: 5, &quot;action&quot;: &quot;CHECK_BOLT&quot;, &quot;params&quot;: { &quot;boltIds&quot;: [&quot;EQ-LIN-01-B01&quot;],
+                                                    &quot;method&quot;: &quot;TORQUE_MARK&quot; } },
+    { &quot;seq&quot;: 6, &quot;action&quot;: &quot;UNDOCK&quot;,     &quot;params&quot;: {} }
+  ]
+}
+</code></pre>
+<ul>
+<li><code>bitId</code>는 서버가 체결 볼트 표에서 찾은 값입니다. 교체는 차체 위 랙에서 하므로 이동 단계가 필요 없습니다.</li>
+<li>힘의 크기(토크 한계)는 지시가 아니라 비트 표(<code>config/bits/&lt;bit_id&gt;.yaml</code>의 <code>fasten</code>)가 정합니다.</li>
+<li>점검 지시(<code>orderType: "INSPECTION"</code>)는 이동·도킹·볼트 확인(<code>CHECK_BOLT</code>)만 담고, 결과를 보고 서버가 정비 지시를 새로 보냅니다.</li>
+</ul>
+<p><strong>현장 확인 결과 이벤트 예시</strong> (로봇 → 서버. 로봇은 1차 판정만 하고, 실제 문제인지는 서버가 사람 승인과 함께 판단)</p>
+<pre><code class="language-json">{
+  &quot;schemaVersion&quot;: &quot;1.0&quot;,
+  &quot;type&quot;: &quot;INSPECTION_RESULT&quot;,
+  &quot;robotId&quot;: &quot;mm-01&quot;,
+  &quot;ts&quot;: 1792022400123,
+  &quot;orderId&quot;: &quot;ORD-0007&quot;,
+  &quot;workOrderId&quot;: &quot;WO-2026-0042&quot;,
+  &quot;equipmentId&quot;: &quot;EQ-LIN-01&quot;,
+  &quot;boltId&quot;: &quot;EQ-LIN-01-B01&quot;,
+  &quot;torqueMark&quot;: &quot;MISALIGNED&quot;,
+  &quot;robotVerdict&quot;: &quot;LOOSE_SUSPECTED&quot;,
+  &quot;evidence&quot;: [
+    { &quot;kind&quot;: &quot;IMAGE&quot;, &quot;camera&quot;: &quot;wrist&quot;, &quot;url&quot;: &quot;/evidence/ORD-0007/EQ-LIN-01-B01-wrist.jpg&quot; }
+  ]
+}
+</code></pre>
+<ul>
+<li>체결 결과(<code>FASTEN_RESULT</code>)에는 비트 ID, 누적 회전수, 정지 이유(부하 포화·시간 초과), 토크 한계(설정값), 비트 표 버전, 소요 시간, 결과(OK/NG)를 넣습니다.</li>
+</ul>
+<p><strong>설비 진동 텔레메트리 예시</strong> (게이트웨이 → 서버, 값은 예시)</p>
+<pre><code class="language-json">{
+  &quot;schemaVersion&quot;: &quot;1.1&quot;,
+  &quot;equipmentId&quot;: &quot;EQ-LIN-01&quot;,
+  &quot;ts&quot;: 1792022400500,
+  &quot;dataSource&quot;: &quot;MEASURED&quot;,
+  &quot;shaftRps&quot;: 2.0,
+  &quot;direction&quot;: &quot;+&quot;,
+  &quot;sensors&quot;: {
+    &quot;sA&quot;: { &quot;rms&quot;: 0.21, &quot;x1&quot;: 0.15, &quot;x2&quot;: 0.04, &quot;x3&quot;: 0.02, &quot;subHarmonic&quot;: 0.01,
+            &quot;x50Sideband&quot;: 0.03, &quot;kurtosis&quot;: 3.1, &quot;crestFactor&quot;: 3.4 },
+    &quot;sB&quot;: { &quot;rms&quot;: 0.09, &quot;x1&quot;: 0.06, &quot;x2&quot;: 0.01, &quot;x3&quot;: 0.01, &quot;subHarmonic&quot;: 0.00,
+            &quot;x50Sideband&quot;: 0.01, &quot;kurtosis&quot;: 3.0, &quot;crestFactor&quot;: 3.2 }
+  },
+  &quot;changeRatioAB&quot;: 2.6,
+  &quot;anomalyScore&quot;: 0.12,
+  &quot;baselineId&quot;: &quot;BL-EQ-LIN-01-2rps-001&quot;
+}
+</code></pre>
+<ul>
+<li>특징값은 <strong>센서별로</strong> 냅니다. <code>changeRatioAB</code>는 기준선 대비 S_A 변화량 ÷ S_B 변화량이고, 크면 모터 쪽이 풀린 것으로 봅니다.</li>
+<li>기준선은 축 회전 속도별·방향별로 따로 있습니다(<code>baselineId</code>).</li>
+</ul>
+<p><strong>설비 운전 명령 예시</strong> (서버 → 게이트웨이. 게이트웨이는 형식과 순서만 검사하고 판단하지 않습니다)</p>
+<pre><code class="language-json">{
+  &quot;schemaVersion&quot;: &quot;1.0&quot;,
+  &quot;equipmentId&quot;: &quot;EQ-LIN-01&quot;,
+  &quot;ts&quot;: 1792022460000,
+  &quot;cmdId&quot;: &quot;EQC-0019&quot;,
+  &quot;workOrderId&quot;: &quot;WO-2026-0042&quot;,
+  &quot;action&quot;: &quot;RUN&quot;,
+  &quot;shaftRps&quot;: 2.0
+}
+</code></pre>
+<ul>
+<li><code>RUN</code>의 <code>shaftRps</code>는 <strong>기준선이 있는 속도만</strong> 받습니다. 기준선이 없는 속도면 <code>CMD_REJECTED</code>입니다.</li>
+<li>게이트웨이는 명령을 <code>EQ_CTRL</code>·<code>EQ_CMD</code>로 바꿔 NUCLEO #1에 보내고, 설비가 그 상태가 되면 <code>CMD_DONE</code>(같은 <code>cmdId</code>)을 냅니다.</li>
+<li><code>HOME</code>·<code>RUN</code>은 <code>ENABLE</code> 뒤에만, <code>RUN</code>은 원점이 확정된 뒤에만 받습니다.</li>
+</ul>
+<p><strong>안전 조건:</strong> 로봇은 지시를 받으면 <code>state</code>에 수락·거절을 표시합니다. 서버는 <strong>사전 검증(트윈)을 통과한 지시만</strong> 보냅니다(FR-24).</p>
+<ul>
+<li><strong>설비 정지 → 정비 → 재가동은 서버가 순서를 정합니다(개정 E).</strong><ol>
+<li>정비 지시 전: <code>PARK</code>(이송 블록을 가운데로) → <code>DISABLE</code>(드라이버 EN 끔) → 설비 <code>state</code>가 <code>DISABLED</code>인지 확인</li>
+<li>정비 지시 → 로봇 작업 → 결과 OK</li>
+<li>재가동: <code>ENABLE</code> → <code>HOME</code> → <code>RUN</code>(기준선 속도) → 등속 구간 몇 번 측정 → 판단4</li>
+</ol>
+</li>
+<li><strong>로봇도 한 번 더 확인합니다.</strong> <code>mqtt_bridge</code>가 지시에 적힌 설비의 <code>state</code>를 구독하고, <code>AlignToBolt</code>·<code>FastenBolt</code>는 설비가 <code>DISABLED</code>일 때만 시작합니다. 아니면 단계 실패(<code>NG_EQUIPMENT_RUNNING</code>)로 보고합니다. 정지를 정하는 주인은 서버이고, 로봇은 시작 전 조건으로 확인만 합니다(LOTO의 "확인" 단계).</li>
+<li>실패나 사람 개입으로 끝나면 설비는 <code>DISABLED</code>로 둡니다. 다시 돌리는 것은 운영자가 정합니다.</li>
+</ul>
+<h3 id="s9-4"><small>9-4</small>영상·근거 이미지 (HTTP)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>방식</th>
+<th>규칙</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>실시간 영상</td>
+<td><code>web_video_server</code>(HTTP MJPEG): 머리·손목</td>
+<td>640×480, 15~30fps로 시작</td>
+</tr>
+<tr>
+<td>근거 이미지</td>
+<td>현장 확인 때 찍은 사진 → 관제 PC 백엔드로 HTTP 업로드</td>
+<td>MQTT 이벤트에는 주소만. 끊기면 로봇에 보관했다가 다시 올림</td>
+</tr>
+<tr>
+<td>작업 중단</td>
+<td>관제 화면 → 백엔드 → MQTT <code>instantActions</code></td>
+<td>로봇은 현재 단계를 멈추고 후속 단계를 실행하지 않음(FR-23)</td>
+</tr>
+<tr>
+<td>정지 버튼</td>
+<td>관제 화면 → 백엔드 → MQTT <code>instantActions</code>(<code>stop</code>, 해제는 <code>clearStop</code>)</td>
+<td>로봇 모드 <code>STOP</code>: 바퀴 DISABLE, 팔 자세 유지, 주축 정지(6-2). 하드웨어 비상정지가 아니므로 Pi·통신이 살아 있어야 동작</td>
+</tr>
+<tr>
+<td>3D 화면</td>
+<td>9-3의 <code>telemetry/joints</code>·<code>base</code>·<code>bit</code> + 9-5의 로봇 모델</td>
+<td>10Hz 값을 화면에서 보간. 달린 비트와 랙의 포켓 상태를 보여 줌</td>
+</tr>
+<tr>
+<td>디버그</td>
+<td><code>foxglove_bridge</code></td>
+<td>개발 중에만, 시연 경로 아님</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s9-5"><small>9-5</small>디지털 트윈 파트</h3>
+<p><strong>URDF 하나가 원본입니다.</strong> 같은 로봇 모델을 네 가지 역할에 씁니다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>역할</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>섀도우</td>
+<td>관제 3D 화면과 RViz가 실물 상태를 따라 움직임</td>
+</tr>
+<tr>
+<td>사전 검증(FR-24)</td>
+<td>지시를 보내기 전에 정차 자세에서의 도달성·충돌을 MoveIt으로 확인. 통과해야 출동. 물리 시뮬레이션이 아니라 기구학 검사</td>
+</tr>
+<tr>
+<td>좌표 정합(FR-25)</td>
+<td>실물 배치를 마커 기준으로 지도·트윈에 등록하고, 알려진 점을 팔로 찍어 확인</td>
+</tr>
+<tr>
+<td>시뮬레이션 로봇</td>
+<td>Gazebo + <code>gz_ros2_control</code>, 실물과 <strong>같은 MQTT 계약</strong>(<code>robotId</code>만 <code>sim-01</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>1차 목표 수준은 Kritzinger 분류(디지털 모델 / 섀도우 / 트윈) 기준 <strong>"섀도우 + 사전 검증"</strong>입니다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>제공물</th>
+<th>내용</th>
+<th>위치</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>로봇 모델</td>
+<td><code>robot_description</code> 패키지: 최상위 xacro(차체 + 장착부 + SO-101 관절 5개 + 드라이버 헤드 + 비트 랙·툴 세터 + 센서). 손목 플랜지 <code>tool0</code>(비트 홀더 바닥)까지 고정</td>
+<td>git 저장소</td>
+</tr>
+<tr>
+<td>비트 표 파일</td>
+<td><code>config/bits/&lt;bit_id&gt;.yaml</code>(종류, 맞는 볼트, 길이, 맞물림·체결 값, 충돌·표시 메시) + <code>config/bit_rack.yaml</code>(포켓 초기 배치)</td>
+<td><code>config/</code></td>
+</tr>
+<tr>
+<td>좌표계 이름</td>
+<td><code>map</code> → <code>odom</code> → <code>base_link</code> → <code>laser_link</code>, <code>imu_link</code>, <code>head_camera_optical_frame</code>, <code>bit_rack</code> → <code>pocket_{n}</code>, <code>tool_setter</code>, <code>arm_base_link</code> → … → <code>wrist_flex_link</code>(4번 링크) → <code>wrist_camera</code>, 5번 관절 링크 → <code>tool0</code> → <code>tool_tcp</code>(비트 길이). 설비는 <code>equipment_{id}</code> → <code>bolt_{id}</code></td>
+<td>ROS 2 표준 관례(REP-103·105) 준수</td>
+</tr>
+<tr>
+<td>보정 파일</td>
+<td>카메라 내부 파라미터(YAML), 센서 장착 위치, 서보 0점</td>
+<td><code>config/</code>(버전 관리)</td>
+</tr>
+<tr>
+<td>웹용 모델</td>
+<td>같은 xacro와 비트 메시에서 glTF로 변환</td>
+<td>빌드 산출물</td>
+</tr>
+<tr>
+<td>실시간 상태</td>
+<td>9-3의 MQTT telemetry + 달린 비트·포켓 표</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>원칙:</strong> 시뮬레이션 로봇도 같은 MQTT 계약으로 서버에 붙습니다. 그러면 실물 로봇이 준비되기 전부터 서버·관제 팀이 시뮬레이션 로봇(또는 가짜 로봇)으로 개발할 수 있습니다.</p>
+<h3 id="s9-6"><small>9-6</small>AI·학습 파트 (조건부, D6)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>학습 범위</td>
+<td>기본은 스크립트 스킬. 학습은 <code>AlignToBolt</code>(정렬·결합) 같은 좁은 구간만 조건부, 동작 공간은 관절 1~4. 회전(체결)과 비트 교환은 스크립트. 볼트 종류가 3개라 정책 입력에 비트 ID를 넣거나 종류별로 따로 학습</td>
+</tr>
+<tr>
+<td>기록 형식</td>
+<td>rosbag2(MCAP). Pi에서는 영상을 MJPEG 그대로 저장하고, PC에서 LeRobot 데이터셋으로 변환·인코딩. 에피소드 하나 = 작업 하나</td>
+</tr>
+<tr>
+<td>기록 토픽</td>
+<td><code>/head/image_raw</code>, <code>/wrist/color/image_raw</code>(D405면 깊이 포함), <code>/joint_states</code>, 팔 목표, <code>/bit/state</code>, <code>/odom</code></td>
+</tr>
+<tr>
+<td>데이터 수집</td>
+<td>(a) 팔 한 대를 손으로 끄는 시연 + <strong>손목 카메라만</strong>(손이 안 찍힘). 데이터는 볼트 종류별로 나눠 모음 (b) 휴대폰 원격 조작(LeRobot 지원) (c) 실물 팔을 리더로, Isaac 트윈을 팔로워로(LeIsaac). 리더 암 제작은 조건부 2차</td>
+</tr>
+<tr>
+<td>실행 구조</td>
+<td><strong>ROS 2의 버스 드라이버가 서보 버스의 유일한 주인</strong>이고, LeRobot은 학습·추론 라이브러리로만 씀. <code>policy_bridge</code>가 관측을 GPU PC 정책 서버로 보내고, 받은 동작 묶음을 ros2_control 목표로 전달</td>
+</tr>
+<tr>
+<td>지연 대응</td>
+<td>LeRobot 비동기 추론: 지금 묶음을 실행하는 동안 다음 묶음을 계산. 묶음이 바닥나면 서보가 마지막 위치를 유지하고, 일정 시간 뒤 스킬 실패로 보고</td>
+</tr>
+<tr>
+<td>학습 위치</td>
+<td>RTX 5080(ACT 정도는 충분) 또는 H100(큰 모델). Cosmos 증강은 Could, 확인 실험 통과 시만</td>
+</tr>
+<tr>
+<td>메타데이터</td>
+<td>작업 종류, <code>workOrderId</code>, 성공 여부, 조작자, 비트 ID, 보정 파일 버전, 정책 버전</td>
+</tr>
+</tbody>
+</table></div>
+<p>학습 스킬은 스크립트 스킬과 <strong>같은 액션 인터페이스</strong>를 씁니다. 행동 트리에서는 스킬만 바꿔 끼웁니다.</p>
+<h3 id="s9-7"><small>9-7</small>네트워크가 끊겼을 때</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>구분</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>네트워크 없이 돌아야 하는 것</strong></td>
+<td>NUCLEO 명령 타임아웃, 서보 정지 유지, 진행 중 단계 마무리, 주행·위치 추정, 스크립트 스킬, 설비 샘플링·특징 추출(게이트웨이가 버퍼링)</td>
+</tr>
+<tr>
+<td>네트워크에 기대도 되는 것</td>
+<td>업무 판단(출동·승인·마감), 관제 화면, 사전 검증, 학습 스킬 추론(끊기면 스킬 실패로 처리), 근거 이미지 업로드(나중에 다시 올림)</td>
+</tr>
+<tr>
+<td>끊겼을 때 로봇</td>
+<td>현재 단계를 마치고 정지·대기. 재연결되면 쌓아 둔 보고를 보냄(store-and-forward)</td>
+</tr>
+<tr>
+<td>끊겼을 때 관제</td>
+<td>Last Will로 "통신 단절" 표시</td>
+</tr>
+<tr>
+<td>비상 대책</td>
+<td><strong>로컬 실행 모드:</strong> 서버 없이 Pi 5에서 시나리오를 실행. 로봇 내부 통합 점검(11장 3단계)에도 씀</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s9-8"><small>9-8</small>인터페이스 관리 규칙</h3>
+<ul>
+<li><strong>한 곳에 정의합니다.</strong> 저장소의 <code>interfaces/</code> 폴더에 MQTT 메시지의 JSON Schema, ROS 2 사용자 정의 메시지·액션(<code>BitState.msg</code>, <code>ChangeBit.action</code>, <code>FastenBolt.action</code> 등), MCU 프레임 정의를 둡니다.</li>
+<li><strong>바꿀 때는 버전을 올립니다.</strong> 하위 호환이 깨지면 주제의 <code>v1</code>을 <code>v2</code>로, 필드 추가만이면 <code>schemaVersion</code>의 소수점 자리를 올립니다.</li>
+<li><strong>양쪽이 함께 승인합니다.</strong> 인터페이스 변경 PR은 하드웨어 팀과 상대 팀이 모두 승인합니다.</li>
+<li><strong>가짜를 먼저 만듭니다.</strong> 걷는 뼈대 단계(11장 1단계)에서 계약대로 MQTT를 발행하는 <strong>가짜 로봇과 가짜 설비</strong>를 만들어 서버·관제 팀에 넘깁니다. 하드웨어 진행과 상관없이 끝에서 끝까지(E2E) 흐름을 먼저 돌려 봅니다.</li>
+</ul>
+<h3 id="s9-9"><small>9-9</small>파트별 주고받는 것 요약</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>상대 파트</th>
+<th>하드웨어 팀이 주는 것</th>
+<th>하드웨어 팀이 받는 것</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>서버(백엔드)</td>
+<td>MQTT 상태·측정값·이벤트, 근거 이미지(HTTP), 가짜 로봇</td>
+<td>지시(비트 지정 포함), 즉시 명령, <strong>설비 운전 명령</strong>(정비 전 정지·정비 뒤 재가동), 설비·볼트 ID 등록부와 체결 볼트 표, 브로커 계정</td>
+</tr>
+<tr>
+<td>관제 웹</td>
+<td>영상 URL, 3D 모델(glTF) + 비트 메시</td>
+<td>화면 요구사항(중단은 백엔드 경유)</td>
+</tr>
+<tr>
+<td>설비 게이트웨이</td>
+<td>모형 설비, NUCLEO #1 펌웨어와 프레임 정의(원점·왕복·운동 상태 포함), 가짜 설비</td>
+<td>샘플링 설정 요청, 분석 결과(특징값·이상 점수 형식), 설비 운전 명령 중계</td>
+</tr>
+<tr>
+<td>트윈</td>
+<td>URDF·xacro, 좌표계 규칙, 보정 파일, 비트 표 파일</td>
+<td>사전 검증 결과, 배치 검증(카메라 위치, 정차 자세 등)</td>
+</tr>
+<tr>
+<td>AI</td>
+<td>기록 데이터, 변환 스크립트, 정책 브리지</td>
+<td>정책 서버 인터페이스, 학습된 정책</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s10"><small>10</small>물리 배치</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>위치</th>
+<th>탑재물</th>
+<th>배치 기준</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>하부</td>
+<td>3S 팩 3개(A·B·C)·BMS, INA226 ×3, 바퀴 모터 드라이버, NUCLEO #2, IMU</td>
+<td>IMU는 회전 중심 가까이, 진동이 적은 곳. 전력선과 신호선 분리. 팩은 XT30으로 착탈</td>
+</tr>
+<tr>
+<td>상판 전방 하단</td>
+<td>D2 라이다</td>
+<td>바닥에서 15~25cm, 수평, 전방 중앙. 설비 다리와 바닥 장애물이 스캔 높이에 걸리게</td>
+</tr>
+<tr>
+<td>상판</td>
+<td>Pi 5(액티브 쿨러, 방열 공간), 보조배터리, USB 허브, 서보 어댑터</td>
+<td>보조배터리 위치는 CAD. 팩 XT30은 손이 쉽게 닿는 곳(최후 수단)</td>
+</tr>
+<tr>
+<td>상판(팔이 닿는 곳)</td>
+<td><strong>비트 랙(포켓 P1~P3)·툴 세터</strong></td>
+<td>팔 도달 범위 안, 교체 자세에서 다른 부품과 부딪히지 않게(CAD·트윈에서 확인)</td>
+</tr>
+<tr>
+<td>마스트</td>
+<td>C920 Pro 머리 카메라(삼각대 나사로 고정)</td>
+<td>팔 기부보다 높게, 전방 아래로 20~35°. 작업 중 손목과 볼트가 함께 보이는 위치를 트윈에서 먼저 확인</td>
+</tr>
+<tr>
+<td>팔</td>
+<td>SO-101 관절 5개(알루미늄 장착판)</td>
+<td>팔을 따라 가는 선은 <strong>서보 버스 케이블 + 손목 카메라 USB(4번 링크까지)만</strong>. 링크에 고정하고 관절에는 여유 고리</td>
+</tr>
+<tr>
+<td>손목</td>
+<td>드라이버 헤드(5번 관절 출력 혼, 비트 홀더 동축), 손목 카메라(4번 링크)</td>
+<td>5번 뒤로 전선이 없어 무한 회전. 카메라 연장 케이블의 연결부는 움직이지 않는 링크 위에</td>
+</tr>
+<tr>
+<td>로봇 밖: 모형 설비</td>
+<td>NEMA17·모터 브래킷·커플링·리드 스크류·필로우 블록 A·B·이송 블록, 원점 스위치, 가속도계 S_A·S_B, 스텝 드라이버·전원 어댑터, NUCLEO #1, 마커 (2차: 릴레이, 아크릴 커버)</td>
+<td>단단한 바닥 또는 책상 위. 관제 PC와 USB가 닿는 거리. 볼트 머리가 위, 손목 카메라로 토크 마킹이 보이게. 센서·원점 스위치·선이 볼트 머리와 비트 경로를 가리지 않게. 이송 블록이 움직이는 범위는 팔 작업 자세와 겹치지 않게(트윈에서 확인)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>전도 확인:</strong> 팔을 최대로 뻗고 드라이버 헤드와 비트를 단 상태에서 전체 무게중심이 바퀴 지지 범위 안에 있는지 <strong>CAD·트윈에서 먼저 계산</strong>합니다(NFR-05).</p>
+<h2 id="s11"><small>11</small>조립·시험 순서 (bring-up)</h2>
+<h3 id="s11-1"><small>11-1</small>순서</h3>
+<p>팀의 구현 단계(0 시나리오·계약 → 1 걷는 뼈대 + 위험 측정 → 2 부품별 실물화 → 3 로봇 내부 통합 → 4 시스템 통합 → 5 신뢰성·확장 → 6 시연 준비)를 따릅니다. 원칙은 <strong>계약 → 가짜 → 실물</strong>, <strong>아래에서 위로</strong>, <strong>위험한 미지수부터</strong>, <strong>안전 회로는 첫 구동 전</strong>, <strong>실패 경로는 정상 경로 바로 다음</strong>입니다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>단계</th>
+<th>순서</th>
+<th>내용</th>
+<th>완료 기준</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 위험 측정</td>
+<td>1</td>
+<td><strong>첫 시험(주축):</strong> 팔 단독, 작업대 위(로봇 전원 계통과 별도). 그리퍼를 떼어 내고 ① 5번이 출력물 간섭 없이 360° 넘게 도는지 ② 연속 회전 모드에서 현재 각도가 읽히는지·토크 한계를 걸면 멈추는지 ③ 최대 체결 토크에서 1번 관절이 밀리지 않는지(반력)</td>
+<td>5번 모드 결정(다회전 스텝 우선, 안 되면 속도), 1번이 버티는 토크 기록(실측)</td>
+</tr>
+<tr>
+<td>1 위험 측정</td>
+<td>2</td>
+<td>가반하중 실측: 드라이버 헤드 + 비트를 달고 뻗은 자세에서 버티는지</td>
+<td>측정값 기록 → 손목 카메라를 D405로 유지할지 결정</td>
+</tr>
+<tr>
+<td>1 위험 측정</td>
+<td>3</td>
+<td>배치 계획(CAD·트윈): 전도, 카메라 시야, 비트 랙·툴 세터·설비 배치</td>
+<td>전도 계산 결과, 정차 자세 후보, 랙 위치</td>
+</tr>
+<tr>
+<td>2 부품별</td>
+<td>4</td>
+<td><strong>전원 계통 + 정지(로봇 전원 계통에서 모터에 처음 전원을 넣기 전)</strong></td>
+<td>INA226 3개 읽힘, XT30을 뽑으면 그 회로만 꺼지고 로직 유지, 관제 정지 → 바퀴 DISABLE·팔 자세 유지·주축 정지, NUCLEO USB를 뽑으면 바퀴 감속 정지, 주축 회전 중 Pi 쪽 노드를 죽이면 정한 회전수에서 멈춤</td>
+</tr>
+<tr>
+<td>2 부품별</td>
+<td>5</td>
+<td>Pi 5 + USB 허브 + <strong>보조배터리 전원 시험</strong></td>
+<td>모든 USB 장치를 함께 켜고 부하를 건 상태에서 저전압·USB 전류 제한 경고 없음, 장치 이름 고정(udev). 경고가 있으면 조건부 대안(6-1)</td>
+</tr>
+<tr>
+<td>2 부품별</td>
+<td>6</td>
+<td>차체: NUCLEO #2 + 바퀴 모터·엔코더</td>
+<td>명령이 끊기면 정지, A/B 실험(11-2) 기록</td>
+</tr>
+<tr>
+<td>2 부품별</td>
+<td>7</td>
+<td>팔: 버스 드라이버 + <code>so101_arm</code> + <code>arm_controller</code>(1~4)·<code>spindle_controller</code>(5)</td>
+<td><code>/joint_states</code> 발행, 트윈과 자세 일치, 5번 정위치·회전 동작</td>
+</tr>
+<tr>
+<td>2 부품별</td>
+<td>8</td>
+<td>비트 랙·툴 세터: 포크 랙 시제품으로 반납·집기 반복, 툴 세터 길이 측정 반복</td>
+<td>반납·집기 성공률, 길이 측정 반복성 기록(횟수·기준은 D1)</td>
+</tr>
+<tr>
+<td>2 부품별</td>
+<td>9</td>
+<td>체결: 시험 블록에서 볼트 종류별 결합·체결(<code>SKT7</code> → <code>HEX3</code> → <code>PH2</code>)</td>
+<td>볼트 종류별 결합 성공률(실측), 토크 한계에서 정지 판정</td>
+</tr>
+<tr>
+<td>2 부품별</td>
+<td>10</td>
+<td>IMU + EKF, 라이다·카메라 + 지도·주행·도킹</td>
+<td>지도 작성, 정차 오차 측정</td>
+</tr>
+<tr>
+<td>2 부품별</td>
+<td>11</td>
+<td>모형 설비: NUCLEO #1 + 스텝 드라이버 + 원점 스위치 + 가속도계 2개 + 게이트웨이</td>
+<td>원점 잡기 반복(원점 오차 기록), 운전 중 원점 스위치를 누르면 고장 래치, 주차·EN 끄기 뒤 원점 다시 요구, 서버 명령으로 정지·재가동. 그다음 <strong>구분 가능성 확인(모터 브래킷 먼저, 필로우 블록 B로 위치 판정):</strong> 정상 재조임 편차 &lt; 풀림 단계별 변화</td>
+</tr>
+<tr>
+<td>3 로봇 내부 통합</td>
+<td>12</td>
+<td>로컬 실행 모드로 점검 → 비트 교환 → 체결</td>
+<td>서버 없이 한 바퀴 성공</td>
+</tr>
+<tr>
+<td>4 시스템 통합</td>
+<td>13</td>
+<td>가짜 로봇·가짜 설비를 실물로 교체, 사전 검증, 세 경로(정상·오경보·실패), 고장 주입</td>
+<td>관제 화면에서 세 경로 확인</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>핵심 경로:</strong> 주축 첫 시험 → 비트 랙·툴 세터 → 비트 교환 스킬 → 체결 스킬(볼트 종류별). 이 줄이 가장 위험하므로 먼저 시작합니다. 기록기(에피소드 기록 → LeRobot 변환)는 조건부 학습을 할 때 5단계에서 확인합니다.</p>
+<h3 id="s11-2"><small>11-2</small>차체 A/B 실험</h3>
+<p>MCU를 두는 이유를 숫자로 보여 주는 실험입니다(포트폴리오용). 로직 분석기로 증거를 남깁니다.</p>
+<ul>
+<li><strong>카운트 비교:</strong> 같은 엔코더 신호를 Pi GPIO 콜백과 STM32 타이머(엔코더 모드)에 동시에 연결하고 카운트를 비교합니다. 저속·고속, Pi CPU에 부하를 건 경우를 나눠 봅니다. 엔코더 출력이 5V면 Pi 쪽(3.3V 전용)과 STM32 쪽 핀의 허용 전압을 확인하고 레벨을 맞춥니다.</li>
+<li><strong>직진 비교:</strong> 개루프 구동과 "MCU 속도 루프 + 상위(Pi) 방향 보정"으로 직진을 비교합니다.</li>
+<li><strong>명령 끊김:</strong> 명령을 끊었을 때 정지하는지 확인합니다.</li>
+<li><strong>"엔코더 노이즈" 세 가지 구분:</strong> 전기 잡음 / 펄스 누락 / 양자화(분해능 한계)를 시험으로 나눠 봅니다.</li>
+</ul>
+<h2 id="s12"><small>12</small>먼저 확인·결정할 사항</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>영향</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>5번 관절 연속 회전 모드 동작(첫 시험)</strong></td>
+<td>5번 모드(다회전 스텝 우선, 안 되면 속도), 정위치·토크 한계 동작. 가장 먼저</td>
+</tr>
+<tr>
+<td><strong>1번 관절이 버티는 반력 토크</strong></td>
+<td>체결 토크 한계의 상한(5-2)</td>
+</tr>
+<tr>
+<td>SO-101 가반하중(드라이버 헤드 + 비트)</td>
+<td>손목 카메라(D405 유지, 무거우면 소형 USB 카메라로 바꾸고 그때 구매)</td>
+</tr>
+<tr>
+<td>서보 어댑터가 팔 키트에 포함됐는지</td>
+<td>없으면 따로 준비(입력 9~12.6V, 3S 직결)</td>
+</tr>
+<tr>
+<td>보조배터리 전원 시험 결과</td>
+<td>그대로 갈지, 조건부 대안(PD 트리거 + 5V 강압)으로 바꿀지(6-1)</td>
+</tr>
+<tr>
+<td>차체 구동부(D2): 모터·엔코더</td>
+<td>운용 시간, 엔코더 신호</td>
+</tr>
+<tr>
+<td>바퀴 모터 스톨 전류</td>
+<td>BMS 연속 전류(20A)로 충분한지</td>
+</tr>
+<tr>
+<td>엔코더 출력 전압</td>
+<td>5V면 레벨 컨버터(11-2)</td>
+</tr>
+<tr>
+<td>스텝 드라이버 모델</td>
+<td>STEP/DIR/EN 입력 전압, 전원 전압(12V 또는 24V), 마이크로스텝 설정 방법</td>
+</tr>
+<tr>
+<td>리드 스크류의 리드(2mm 또는 8mm)와 길이</td>
+<td>축 회전 속도 ↔ 이송 속도, 등속 구간 길이(스트로크)</td>
+</tr>
+<tr>
+<td>이송 블록 가이드 유무</td>
+<td>없으면 회전 막을 가이드·미끄럼 면을 따로 만듦</td>
+</tr>
+<tr>
+<td>필로우 블록·모터 브래킷 고정 구멍 크기</td>
+<td>M4가 맞는지(크면 와셔), 볼트 개수</td>
+</tr>
+<tr>
+<td>Pi 5 액티브 쿨러</td>
+<td>소프트웨어 부하 여유</td>
+</tr>
+<tr>
+<td>계약 누락(단위·좌표 방향)</td>
+<td>9-3 공통 규칙. 가짜 로봇·가짜 설비로 일찍 발견</td>
+</tr>
+<tr>
+<td>전용 공유기(필수)</td>
+<td>시연 망 구성, 고정 IP</td>
+</tr>
+<tr>
+<td>ST-LINK 가상 COM 속도</td>
+<td>921,600bps 유지 또는 460,800bps</td>
+</tr>
+<tr>
+<td>D2 드라이버의 ROS 2 지원</td>
+<td>제조사 드라이버는 있으나 CPU·의존성 문제로 2D만 직접 작성(<code>mm_drivers</code> README)</td>
+</tr>
+<tr>
+<td>D405를 Pi 5(ARM)에서 구동</td>
+<td>RealSense 라이브러리 직접 빌드 필요 여부, 안 되면 소형 USB 카메라로 변경</td>
+</tr>
+<tr>
+<td>설비 구분 가능성 확인(모터 브래킷 먼저)</td>
+<td>진동으로 풀림을 감지하는 방식(D9)을 그대로 갈지</td>
+</tr>
+<tr>
+<td>설비 운전 명령의 주인(서버 팀과 합의)</td>
+<td><code>mm/v1/equipment/{equipmentId}/cmd</code>를 백엔드 작업 상태 흐름에 넣을지(9-3)</td>
+</tr>
+<tr>
+<td>조명(NFR-03)</td>
+<td>일반 조명 vs 다크팩토리, 팀 문서와 조율</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s13"><small>13</small>2차 확장 지점</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>확장</th>
+<th>연결 방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>설비 감시를 독립 IoT 노드로</td>
+<td>Wi-Fi MCU(ESP32 등)를 설비에 붙여 샘플링 + MQTT 발행. 같은 <code>mm/v1/equipment/{equipmentId}/...</code> 주제를 쓰므로 서버는 그대로</td>
+</tr>
+<tr>
+<td>리더 암(조건부)</td>
+<td>서보 세트로 리더 암을 만들어 실물 팔·Isaac 트윈을 조작하며 데이터 수집. 서보 버스 주인 원칙은 그대로</td>
+</tr>
+<tr>
+<td>비트 종류 추가</td>
+<td>비트 표 파일 하나(<code>config/bits/&lt;bit_id&gt;.yaml</code>) + 포켓 하나. 배선 변경 없음</td>
+</tr>
+<tr>
+<td>비트 마모·파손 감지</td>
+<td>툴 세터 측정 길이를 기록해 비교(CNC 공구 파손 감지처럼)</td>
+</tr>
+<tr>
+<td>MCU 통신을 CAN으로</td>
+<td>7장의 프레임 형식을 CAN에 그대로 사용</td>
+</tr>
+<tr>
+<td>BLE 대안</td>
+<td>보유 WB55RG</td>
+</tr>
+<tr>
+<td>360° 라이다</td>
+<td><code>/scan</code>을 합치거나 교체. 상위 노드 변경 없음</td>
+</tr>
+</tbody>
+</table></div>
+<p>학습 정책 추론은 GPU PC의 정책 서버에서 하므로 로봇에 추론용 보드(Jetson 등)를 추가하지 않습니다.</p>
+  </main>
+</div>
+</div>
+</body>
+</html>

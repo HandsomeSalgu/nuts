@@ -1,0 +1,32 @@
+# 파트(커밋 범위) → 담당자 (명세 3.2). 기준: Docs/PROJECT_PLAN.md 11. 팀·역할
+# jira_account_id 는 Jira 계정 id (프로필 주소 또는 /rest/api/3/user/assignable/search 로 확인). 비어 있으면 이슈에 담당자를 지정하지 않고 이름만 남긴다.
+# 담당 미정 파트(null)는 default 에게 배정한다 (명세 D-10).
+
+default:
+  name: 권태혁
+  jira_account_id: "712020:ecdb6da6-7b0a-4a92-8152-f72da6fd82c0"
+
+parts:
+  api:
+    name: 박윤진
+    jira_account_id: "712020:645bbeae-a3e2-4146-a8e6-b0eda56ac96a"
+  web: null
+  ai:
+    name: 서진주
+    jira_account_id: "5efd7eab3bfa9f0bb08a8c5d"
+  sim:
+    name: 김민우
+    jira_account_id: "712020:332c67a8-0607-49e3-877a-31dc016c3bd9"
+  base:
+    name: 이승민
+    jira_account_id: "712020:35f696df-33f0-4b7d-937f-19757537d9e5"
+  arm:
+    name: 이승민
+    jira_account_id: "712020:35f696df-33f0-4b7d-937f-19757537d9e5"
+  sensor:
+    name: 이승민
+    jira_account_id: "712020:35f696df-33f0-4b7d-937f-19757537d9e5"
+  nav: null
+  repo:
+    name: 박민영
+    jira_account_id: "640ec04367102fc717bebe93"

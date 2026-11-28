@@ -1,0 +1,49 @@
+# MoveIt Servo 설정 (실시간 조종). moveit_servo 2.12 panda_simulated_config.yaml 을 바탕으로 했다.
+# 명령을 TwistStamped 로 ~/delta_twist_cmds 에 계속 보내면, 매 주기 관절 명령을 arm_controller 로 낸다.
+
+publish_period: 0.01  # [s] 100 Hz
+max_expected_latency: 0.1  # [s]
+
+command_in_type: "speed_units"  # TwistStamped 를 m/s, rad/s 그대로 쓴다
+scale:
+  linear: 0.1      # [m/s] speed_units 에서는 쓰지 않는다 (unitless·포즈 추종용)
+  rotational: 0.5  # [rad/s]
+  joint: 0.5
+
+# 명령이 이 시간보다 오래되면 버리고 팔을 멈춘다.
+# ⚠️ 통신 끊김 정지 동작이라 값은 사람이 정한다: 10/30 시뮬 시험용으로 0.1 s (Servo 기본값, 사용자 결정).
+# 실기 값은 따로 정한다.
+incoming_command_timeout: 0.1
+
+command_out_type: trajectory_msgs/JointTrajectory
+command_out_topic: /arm_controller/joint_trajectory
+publish_joint_positions: true
+publish_joint_velocities: true
+publish_joint_accelerations: false
+
+use_smoothing: true
+smoothing_filter_plugin_name: "online_signal_smoothing::AccelerationLimitedPlugin"
+
+# move_group 이 planning scene 의 주인이다
+is_primary_planning_scene_monitor: false
+check_octomap_collisions: false
+
+move_group_name: arm
+
+# ⚠️ 특이점 감속·정지 기준 (정지 동작이라 값은 사람이 정한다). twist 모드에서만 쓰인다.
+# 5축 팔은 twist 모드를 쓸 수 없어(Servo 가 특이값 6개를 가정해 늘 정지) 관절 조그 모드로 쓰므로
+# 지금은 쓰이지 않는다 (ee_twist_to_joint.py). 10/30 시험 중 50/100 으로 올렸다 (사용자 결정).
+lower_singularity_threshold: 50.0
+hard_stop_singularity_threshold: 100.0
+leaving_singularity_threshold_multiplier: 2.0
+joint_limit_margins: [0.12]
+
+cartesian_command_in_topic: ~/delta_twist_cmds
+joint_command_in_topic: ~/delta_joint_cmds
+joint_topic: /joint_states
+status_topic: ~/status
+
+check_collisions: true
+collision_check_rate: 10.0
+self_collision_proximity_threshold: 0.01
+scene_collision_proximity_threshold: 0.02

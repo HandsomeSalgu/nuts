@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!--
+  팔 단독 테스트 모델: SO-ARM101을 world에 고정한다. 차체(base.xacro)와 최상위 robot.urdf.xacro가
+  생기기 전까지 RViz·Gazebo 확인용으로 쓴다. Gazebo 플러그인은 robot_gazebo/urdf/so101_arm_standalone.gazebo.urdf.xacro가 덧붙인다.
+  인자: ee:=so101_gripper 엔드이펙터 (urdf/ee/<이름>.xacro)
+-->
+<robot name="so101" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="ee" default="so101_gripper" />
+
+  <xacro:include filename="$(find robot_description)/urdf/so101_arm.xacro" />
+  <xacro:include filename="$(find robot_description)/urdf/ee/$(arg ee).xacro" />
+
+  <link name="world" />
+  <xacro:so101_arm parent="world">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+  </xacro:so101_arm>
+  <xacro:call macro="ee_$(arg ee)" parent="ee_mount_link" />
+</robot>

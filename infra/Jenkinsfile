@@ -1,0 +1,70 @@
+// 서버 파이프라인. Multibranch Pipeline 의 Script Path 를 infra/Jenkinsfile 로 지정한다.
+// develop: 검사 + 백엔드 빌드·테스트 / release: 여기에 더해 운영(prod) 환경 배포.
+// 다른 브랜치는 잡 설정의 브랜치 필터(develop release)로 빌드하지 않는다 (infra/README.md).
+// 결과는 성공·실패 모두 Mattermost로 알린다.
+// 테스트·배포는 SSH로 EC2 호스트의 infra/deploy/deploy.sh 를 부른다. 로봇(RPi) 파이프라인은 따로 둔다.
+pipeline {
+  agent any
+  options {
+    disableConcurrentBuilds()
+    timeout(time: 30, unit: 'MINUTES')
+    timestamps()
+  }
+  environment {
+    // Jenkins 컨테이너 메모리 상한(3g) 안에서 돌도록 Gradle 힙을 줄인다
+    GRADLE_OPTS = '-Dorg.gradle.jvmargs=-Xmx512m'
+  }
+  stages {
+    stage('Check') {
+      steps {
+        sh 'sh scripts/check.sh'
+      }
+    }
+
+    stage('Backend build') {
+      steps {
+        dir('backend') {
+          // gradlew 가 실행 권한 없이 커밋되어 있어 백엔드 Dockerfile 과 같이 권한을 준다
+          sh 'chmod +x gradlew && ./gradlew build -x test --no-daemon'
+        }
+      }
+    }
+
+    stage('Backend test') {
+      steps {
+        // Testcontainers 가 Docker를 써야 해서 호스트에서 돌린다 (Jenkins 컨테이너에는 Docker가 없다)
+        onHost('test $GIT_COMMIT')
+      }
+    }
+
+    stage('Deploy') {
+      when { branch 'release' }
+      steps {
+        onHost('prod $GIT_COMMIT')
+      }
+    }
+  }
+  post {
+    success { notifyMattermost('성공') }
+    unsuccessful { notifyMattermost('실패') }
+  }
+}
+
+// EC2 호스트의 deploy.sh 에 명령을 보낸다. args 는 셸에서 풀리도록 작은따옴표 문자열로 넘긴다.
+// ec2-deploy: 배포 전용 키 (Jenkins Credentials, SSH Username with private key)
+def onHost(String args) {
+  withCredentials([sshUserPrivateKey(credentialsId: 'ec2-deploy', keyFileVariable: 'DEPLOY_KEY', usernameVariable: 'DEPLOY_USER')]) {
+    sh 'ssh -i "$DEPLOY_KEY" -o StrictHostKeyChecking=accept-new "$DEPLOY_USER@host.docker.internal" "' + args + '"'
+  }
+}
+
+// mm-webhook: Mattermost Incoming Webhook URL (Jenkins Credentials, Secret text)
+def notifyMattermost(String result) {
+  try {
+    withCredentials([string(credentialsId: 'mm-webhook', variable: 'MM_WEBHOOK')]) {
+      sh "sh infra/jenkins/notify-mm.sh ${result}"
+    }
+  } catch (e) {
+    echo "Mattermost 알림 실패: ${e}"
+  }
+}

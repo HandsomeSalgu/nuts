@@ -1,0 +1,146 @@
+<?xml version="1.0" ?>
+<!--
+  임시 공장 월드. 모든 치수·배치는 임의값이며 모형 설비,
+  도구 손잡이, 거치대 설계가 나오면 교체한다.
+
+  - 작업 구역 4 x 4 m, 낮은 벽
+  - 설비 3대 (앞면이 원점 쪽 -x): station_1 볼트, station_2 너트, station_3 스위치
+    링크: station_<id>_link(본체), _target_link(체결 대상), _marker_link(보정 마커 자리), _vibration_sensor_link
+  - 노란 바닥 표시: 설비별 정차 구역 (설비 앞면에서 0.35 m)
+  - 도구 2개는 로봇을 원점에 스폰한다는 전제로 차체 거치대 슬롯 위에 둔다 (screwdriver: 슬롯 1, torque_wrench: 슬롯 2)
+  - 충돌 형상은 모두 프리미티브 (L0/L1), 물리 간격 2ms
+
+  녹화용 (factory_capture.sdf): factory.sdf + 고정 카메라 1대. 화면 없이 녹화할 때 쓴다.
+  - 실행: gazebo.launch.py world:=.../factory_capture.sdf gz_extra:=--headless-rendering
+    (그래픽 장치 권한(render 그룹)이 있는 프로세스에서 실행해야 GPU로 렌더링한다)
+  - 프레임: /tmp/gz_capture/ 에 PNG로 저장 (960x540, 10 Hz)
+-->
+<sdf version="1.9">
+  <world name="factory">
+    <physics name="2ms" type="ignored">
+      <max_step_size>0.002</max_step_size>
+      <real_time_update_rate>500</real_time_update_rate>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact" />
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></collision>
+        <visual name="visual"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry><material><ambient>0.7 0.7 0.7 1</ambient><diffuse>0.7 0.7 0.7 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link>
+    </model>
+
+    <model name="walls"><static>true</static><link name="link"><visual name="wall_north_visual"><pose>0.5 2.0 0.15 0 0 0</pose><geometry><box><size>4.0 0.05 0.3</size></box></geometry><material><ambient>0.9 0.75 0.1 1</ambient><diffuse>0.9 0.75 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="wall_north_collision"><pose>0.5 2.0 0.15 0 0 0</pose><geometry><box><size>4.0 0.05 0.3</size></box></geometry></collision><visual name="wall_south_visual"><pose>0.5 -2.0 0.15 0 0 0</pose><geometry><box><size>4.0 0.05 0.3</size></box></geometry><material><ambient>0.9 0.75 0.1 1</ambient><diffuse>0.9 0.75 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="wall_south_collision"><pose>0.5 -2.0 0.15 0 0 0</pose><geometry><box><size>4.0 0.05 0.3</size></box></geometry></collision><visual name="wall_east_visual"><pose>2.5 0.0 0.15 0 0 0</pose><geometry><box><size>0.05 4.0 0.3</size></box></geometry><material><ambient>0.9 0.75 0.1 1</ambient><diffuse>0.9 0.75 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="wall_east_collision"><pose>2.5 0.0 0.15 0 0 0</pose><geometry><box><size>0.05 4.0 0.3</size></box></geometry></collision><visual name="wall_west_visual"><pose>-1.5 0.0 0.15 0 0 0</pose><geometry><box><size>0.05 4.0 0.3</size></box></geometry><material><ambient>0.9 0.75 0.1 1</ambient><diffuse>0.9 0.75 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="wall_west_collision"><pose>-1.5 0.0 0.15 0 0 0</pose><geometry><box><size>0.05 4.0 0.3</size></box></geometry></collision></link></model>
+
+    <model name="station_1">
+      <static>true</static>
+      <pose>1.5 1.0 0 0 0 0</pose>
+      <link name="station_1_link">
+        <visual name="body_visual"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry><material><ambient>0.5 0.52 0.55 1</ambient><diffuse>0.5 0.52 0.55 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="body_collision"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry></collision>
+      </link>
+      <link name="station_1_target_link">
+        <pose>0 0 0 0 0 0</pose>
+        <visual name="bolt_head_visual"><pose>-0.128 0 0.15 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.008</radius><length>0.006</length></cylinder></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="bolt_head_collision"><pose>-0.128 0 0.15 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.008</radius><length>0.006</length></cylinder></geometry></collision>
+      </link>
+      <link name="station_1_marker_link">
+        <visual name="marker_visual"><pose>-0.1255 0 0.195 0 0 0</pose><geometry><box><size>0.001 0.05 0.05</size></box></geometry><material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link>
+      <link name="station_1_vibration_sensor_link">
+        <visual name="imu_visual"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry><material><ambient>0.1 0.4 0.2 1</ambient><diffuse>0.1 0.4 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="imu_collision"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="station_1_stop_zone">
+      <static>true</static>
+      <pose>1.025 1.0 0.0005 0 0 0</pose>
+      <link name="link"><visual name="zone_visual"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.4 0.001</size></box></geometry><material><ambient>0.95 0.85 0.3 1</ambient><diffuse>0.95 0.85 0.3 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link>
+    </model>
+    <model name="station_2">
+      <static>true</static>
+      <pose>1.5 0.0 0 0 0 0</pose>
+      <link name="station_2_link">
+        <visual name="body_visual"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry><material><ambient>0.5 0.52 0.55 1</ambient><diffuse>0.5 0.52 0.55 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="body_collision"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry></collision>
+      </link>
+      <link name="station_2_target_link">
+        <pose>0 0 0 0 0 0</pose>
+        <visual name="stud_visual"><pose>-0.135 0 0.15 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.004</radius><length>0.02</length></cylinder></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="stud_collision"><pose>-0.135 0 0.15 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.004</radius><length>0.02</length></cylinder></geometry></collision><visual name="nut_visual"><pose>-0.131 0 0.15 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.01</radius><length>0.008</length></cylinder></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="nut_collision"><pose>-0.131 0 0.15 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.01</radius><length>0.008</length></cylinder></geometry></collision>
+      </link>
+      <link name="station_2_marker_link">
+        <visual name="marker_visual"><pose>-0.1255 0 0.195 0 0 0</pose><geometry><box><size>0.001 0.05 0.05</size></box></geometry><material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link>
+      <link name="station_2_vibration_sensor_link">
+        <visual name="imu_visual"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry><material><ambient>0.1 0.4 0.2 1</ambient><diffuse>0.1 0.4 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="imu_collision"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="station_2_stop_zone">
+      <static>true</static>
+      <pose>1.025 0.0 0.0005 0 0 0</pose>
+      <link name="link"><visual name="zone_visual"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.4 0.001</size></box></geometry><material><ambient>0.95 0.85 0.3 1</ambient><diffuse>0.95 0.85 0.3 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link>
+    </model>
+    <model name="station_3">
+      <static>true</static>
+      <pose>1.5 -1.0 0 0 0 0</pose>
+      <link name="station_3_link">
+        <visual name="body_visual"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry><material><ambient>0.5 0.52 0.55 1</ambient><diffuse>0.5 0.52 0.55 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="body_collision"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry></collision>
+      </link>
+      <link name="station_3_target_link">
+        <pose>0 0 0 0 0 0</pose>
+        <visual name="switch_base_visual"><pose>-0.128 0 0.15 0 0 0</pose><geometry><box><size>0.006 0.03 0.04</size></box></geometry><material><ambient>0.15 0.15 0.15 1</ambient><diffuse>0.15 0.15 0.15 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="switch_base_collision"><pose>-0.128 0 0.15 0 0 0</pose><geometry><box><size>0.006 0.03 0.04</size></box></geometry></collision><visual name="switch_lever_visual"><pose>-0.14100000000000001 0 0.154 0 -0.35 0</pose><geometry><box><size>0.025 0.008 0.008</size></box></geometry><material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="switch_lever_collision"><pose>-0.14100000000000001 0 0.154 0 -0.35 0</pose><geometry><box><size>0.025 0.008 0.008</size></box></geometry></collision>
+      </link>
+      <link name="station_3_marker_link">
+        <visual name="marker_visual"><pose>-0.1255 0 0.195 0 0 0</pose><geometry><box><size>0.001 0.05 0.05</size></box></geometry><material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link>
+      <link name="station_3_vibration_sensor_link">
+        <visual name="imu_visual"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry><material><ambient>0.1 0.4 0.2 1</ambient><diffuse>0.1 0.4 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="imu_collision"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="station_3_stop_zone">
+      <static>true</static>
+      <pose>1.025 -1.0 0.0005 0 0 0</pose>
+      <link name="link"><visual name="zone_visual"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.4 0.001</size></box></geometry><material><ambient>0.95 0.85 0.3 1</ambient><diffuse>0.95 0.85 0.3 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link>
+    </model>
+
+    <model name="screwdriver">
+      <pose>-0.1 0.045 0.16999999999999998 0 0 0</pose>
+      <link name="screwdriver_link"><inertial><mass>0.05</mass><inertia><ixx>7.222e-05</ixx><iyy>7.222e-05</iyy><izz>3.600e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial><visual name="handle_visual"><pose>0 0 0.035 0 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.07</length></cylinder></geometry><material><ambient>0.85 0.2 0.2 1</ambient><diffuse>0.85 0.2 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="handle_collision"><pose>0 0 0.035 0 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.07</length></cylinder></geometry></collision><visual name="shaft_visual"><pose>0 0 0.10 0 0 0</pose><geometry><cylinder><radius>0.003</radius><length>0.06</length></cylinder></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="shaft_collision"><pose>0 0 0.10 0 0 0</pose><geometry><cylinder><radius>0.003</radius><length>0.06</length></cylinder></geometry></collision></link>
+    </model>
+
+    <model name="torque_wrench">
+      <pose>-0.1 -0.045 0.16999999999999998 0 0 0</pose>
+      <link name="torque_wrench_link"><inertial><mass>0.07</mass><inertia><ixx>6.358e-05</ixx><iyy>6.358e-05</iyy><izz>1.050e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial><visual name="handle_visual"><pose>0 0 0.04 0 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.08</length></cylinder></geometry><material><ambient>0.2 0.2 0.8 1</ambient><diffuse>0.2 0.2 0.8 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="handle_collision"><pose>0 0 0.04 0 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.08</length></cylinder></geometry></collision><visual name="head_visual"><pose>0 0 0.09 0 0 0</pose><geometry><box><size>0.03 0.03 0.02</size></box></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="head_collision"><pose>0 0 0.09 0 0 0</pose><geometry><box><size>0.03 0.03 0.02</size></box></geometry></collision></link>
+    </model>
+
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <model name="capture_camera">
+      <static>true</static>
+      <pose>0.4 -1.4 0.9 0 0.4825 1.3597</pose>
+      <link name="link">
+        <sensor name="capture" type="camera">
+          <update_rate>10</update_rate>
+          <always_on>true</always_on>
+          <topic>capture_camera/image</topic>
+          <camera>
+            <horizontal_fov>1.2</horizontal_fov>
+            <image><width>960</width><height>540</height><format>R8G8B8</format></image>
+            <clip><near>0.05</near><far>20</far></clip>
+            <save enabled="true"><path>/tmp/gz_capture</path></save>
+          </camera>
+        </sensor>
+      </link>
+    </model>
+  </world>
+</sdf>

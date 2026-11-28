@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<!--
+  차체 센서 Gazebo(Harmonic) 플러그인. 링크는 robot_description/urdf/sensors.xacro.
+  월드에 gz-sim-sensors-system(ogre2)이 있어야 동작한다 (factory.sdf).
+
+  LiDAR: CygLiDAR D1 2D 모드 흉내. 출력 gz 토픽 scan (sensor_msgs/LaserScan으로 /scan 브리지)
+    수평 120° (±60°), 0.75° 간격 161점, 0.2~8 m, 15 Hz
+    출처: CygLiDAR D1 사용자 매뉴얼 Ver 0.2.2, SparkFun 제품 페이지. 15 Hz는 hardware-architecture.md 4-2 표
+    잡음 표준편차 0.01 m는 ⚠️ 가정값 (사양은 거리의 1% 정확도, 실측 전)
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="lidar_gazebo"
+               params="half_fov:=1.0471975511965976 samples:=161 min_range:=0.2 max_range:=8.0
+                       update_rate:=15 noise_stddev:=0.01">
+    <gazebo reference="lidar_link">
+      <sensor name="lidar" type="gpu_lidar">
+        <topic>scan</topic>
+        <!-- 고정 관절로 이어진 링크는 SDF 변환 때 base_link에 합쳐지므로 프레임 이름을 직접 준다 -->
+        <gz_frame_id>lidar_link</gz_frame_id>
+        <update_rate>${update_rate}</update_rate>
+        <always_on>true</always_on>
+        <visualize>false</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>${samples}</samples>
+              <resolution>1</resolution>
+              <min_angle>${-half_fov}</min_angle>
+              <max_angle>${half_fov}</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0</min_angle>
+              <max_angle>0</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>${min_range}</min>
+            <max>${max_range}</max>
+            <resolution>0.01</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>${noise_stddev}</stddev>
+          </noise>
+        </lidar>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+</robot>

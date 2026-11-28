@@ -1,0 +1,12 @@
+# 셸 스크립트(훅 포함)는 CRLF로 체크아웃되면 실행이 깨지므로 항상 LF를 유지한다
+.githooks/** text eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
+
+# CAD 모델은 Git LFS 로 관리한다. 폴더 안의 설명 문서(.md)만 일반 텍스트로 둔다.
+# 범위를 이 폴더로 한정한다 — robot/ 의 ROS 메시(.stl)는 일반 git 으로 커밋돼 있다.
+Docs/hardware_docs/CAD/** filter=lfs diff=lfs merge=lfs -text
+Docs/hardware_docs/CAD/**/*.md !filter !diff !merge text
+
+# README animations are stored in Git LFS.
+/Docs/images/*.gif filter=lfs diff=lfs merge=lfs -text

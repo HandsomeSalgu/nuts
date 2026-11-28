@@ -1,0 +1,317 @@
+# MCU 시리얼 메시지 정의 원본 (NUCLEO ↔ Pi 5 · 설비 게이트웨이). 명세 Q-1 (equipment-protocol.md 9장).
+# 여기를 먼저 고치고 `python3 interfaces/mcu/generate.py` 로 생성 파일을 다시 만든다 (README.md).
+#   - robot/src/mm_drivers/nodes/mcu_messages.py   (Pi base_bridge)
+#   - firmware/common/mcu_proto/mcu_messages.h     (NUCLEO 펌웨어)
+# 같은 test_vectors 를 Python·C 테스트가 함께 쓴다.
+#
+# status: agreed = 하드웨어 문서 7-2·진동 데이터 규격에 바이트까지 정해진 것.
+#         draft  = 7-2 표에 이름·내용만 있어 바이트 배치를 #50 에서 제안한 것 (펌웨어 담당 확인 전).
+version: "B1"            # 차체 메시지 1판 (진동 메시지는 F1 그대로)
+byte_order: little
+frame:
+  layout: [sof: u8 = 0xAA, id: u16, len: u8 (0..8), data: "u8[len]", crc: u16]
+  crc: {name: CRC-16/CCITT-FALSE, poly: 0x1021, init: 0xFFFF, refin: false, refout: false, xorout: 0x0000,
+        covers: [id, len, data], check: {"ascii 123456789": 0x29B1}}
+  uart: {baud: 921600, format: 8N1}
+  resync: "SOF를 찾고 len ≤ 8과 CRC가 맞을 때만 프레임으로 인정. 틀리면 1바이트 밀고 다시 찾는다"
+
+messages:
+  # ------------------------------------------------------------------ 차체 NUCLEO #2 ↔ Pi 5
+  - id: 0x200
+    name: BASE_CMD
+    dir: pi_to_base
+    status: agreed
+    when: 50 Hz. 명령 자체가 하트비트다 (끊기면 펌웨어가 CMD_TIMEOUT 뒤 감속 정지)
+    fields:
+      - {name: left, type: i16, unit: mrad/s, note: 왼쪽 바퀴 목표 각속도 (앞으로 = +)}
+      - {name: right, type: i16, unit: mrad/s, note: 오른쪽 바퀴 목표 각속도 (앞으로 = +)}
+      - {name: seq, type: u16, note: 순번. 65535 다음 0}
+
+  - id: 0x201
+    name: BASE_CTRL
+    dir: pi_to_base
+    status: draft
+    when: 요청 시
+    fields:
+      - {name: cmd, type: u8, enum: {1: ENABLE, 2: DISABLE, 3: CLEAR_FAULT, 4: REQUEST_INFO}}
+
+  - id: 0x202
+    name: BASE_TEST
+    dir: pi_to_base
+    status: draft
+    when: 첫 구동 시험에서만 (base-wiring.md 10장 4번). 속도 루프를 끄고 duty 를 그대로 낸다. 받아들이는 조건은 펌웨어(사람)가 정한다
+    fields:
+      - {name: left, type: i16, unit: permille, note: 왼쪽 duty -1000..1000 (모터 부호 적용 전)}
+      - {name: right, type: i16, unit: permille, note: 오른쪽 duty -1000..1000}
+
+  - id: 0x210
+    name: BASE_CONFIG
+    dir: pi_to_base
+    status: draft
+    when: 시작 시 (DISABLED 에서만 적용, ENABLED 면 BUSY 로 거절)
+    fields:
+      - name: param
+        type: u8
+        enum: {0x01: KP, 0x02: KI, 0x03: ACCEL_LIMIT, 0x04: CMD_TIMEOUT, 0x05: MAX_DUTY, 0x06: STALL_DUTY,
+               0x07: STALL_TIME, 0x08: MOTOR_SIGN_L, 0x09: MOTOR_SIGN_R, 0x0A: ENC_SIGN_L, 0x0B: ENC_SIGN_R,
+               0x0C: ALERT_ENABLE, 0x0D: FF_GAIN, 0x0E: FF_STATIC, 0x0F: COUNTS_PER_REV}
+      - {name: reserved, type: u8, value: 0}
+      - {name: value, type: f32}
+    notes:
+      KP: "속도 PI 비례 이득 [duty/(rad/s)]"
+      KI: "속도 PI 적분 이득 [duty/rad]"
+      ACCEL_LIMIT: "바퀴 목표 각가속도 제한 [rad/s²]"
+      CMD_TIMEOUT: "BASE_CMD 가 이만큼 없으면 감속 정지 [s], 기본 0.2"
+      MAX_DUTY: "duty 상한 0..1"
+      STALL_DUTY: "이 duty 이상을 내는데 카운트가 거의 안 늘면 스톨 [0..1]"
+      STALL_TIME: "스톨이 이만큼 이어지면 FAULT [s]"
+      MOTOR_SIGN_L: "+1 또는 -1. duty + 가 앞으로가 되게"
+      MOTOR_SIGN_R: "+1 또는 -1"
+      ENC_SIGN_L: "+1 또는 -1. 앞으로 돌 때 BASE_ODOM 카운터가 늘게 (타이머 극성으로 맞춤)"
+      ENC_SIGN_R: "+1 또는 -1"
+      ALERT_ENABLE: "1 이면 INA226 알림선(PB13·PB14)으로 과전류 FAULT. Pi 가 INA226 한계를 쓴 뒤 1 (base-wiring.md 7-4)"
+      FF_GAIN: "피드포워드 [duty/(rad/s)]"
+      FF_STATIC: "정지 마찰을 넘는 피드포워드 duty (목표 ≠ 0 일 때) [0..1]"
+      COUNTS_PER_REV: "바퀴 한 바퀴 카운트 (4체배). 기본 1320 = 11 펄스 × 4 × 1:30. Pi base_bridge 의 counts_per_rev 와 같게"
+
+  - id: 0x290
+    name: BASE_CONFIG_ACK
+    dir: base_to_pi
+    status: draft
+    when: BASE_CONFIG 를 받을 때마다
+    fields:
+      - {name: param, type: u8}
+      - {name: result, type: u8, enum: {0: OK, 1: UNKNOWN_PARAM, 2: OUT_OF_RANGE, 3: BUSY}}
+      - {name: applied, type: f32, note: 지금 적용된 값 (거절이면 기존 값)}
+
+  - id: 0x281
+    name: BASE_ODOM
+    dir: base_to_pi
+    status: agreed
+    when: 100 Hz
+    fields:
+      - {name: left, type: u16, unit: count, note: 왼쪽 엔코더 카운터 (4체배, 앞으로 = 증가). 넘침은 Pi 가 이어 붙인다}
+      - {name: right, type: u16, unit: count, note: 오른쪽 엔코더 카운터}
+      - {name: t_us, type: u32, unit: us, note: 카운터를 읽은 순간의 MCU µs. 약 71.6분마다 넘침}
+
+  - id: 0x282
+    name: BASE_STATUS
+    dir: base_to_pi
+    status: draft
+    when: 10 Hz + 상태·고장이 바뀔 때
+    fields:
+      - {name: state, type: u8, enum: {0: DISABLED, 1: ENABLED, 2: FAULT}}
+      - name: faults
+        type: u8
+        note: 래치. CLEAR_FAULT 전까지 유지 (원인이 남아 있으면 해제 거부)
+        bits:
+          0: {name: STALL_L}
+          1: {name: STALL_R}
+          2: {name: ENCODER_L, note: 출력 중 카운트 변화 없음 (구동 전원 빠짐 포함)}
+          3: {name: ENCODER_R}
+          4: {name: OVERCURRENT_L, note: INA226 B 알림 (팩 B = 왼쪽)}
+          5: {name: OVERCURRENT_R, note: INA226 A 알림 (팩 A = 오른쪽)}
+          6: {name: FRAME_ERRORS, note: 프레임 오류 연속}
+          7: {name: FAULT_RESERVED, value: 0}
+      - name: flags
+        type: u8
+        note: 상태 표시 (래치 아님)
+        bits:
+          0: {name: CMD_TIMEOUT_ACTIVE, note: BASE_CMD 가 끊겨 감속 정지 중. 고장이 아니다 (software-architecture 4-4)}
+          1: {name: ALERT_ARMED, note: ALERT_ENABLE = 1}
+          2: {name: IWDG_RESET, note: 마지막 재시작이 독립 워치독 때문 (펌웨어가 멈췄었다)}
+          3: {name: TEST_MODE, note: BASE_TEST duty 를 내는 중}
+      - {name: reserved, type: u8, value: 0}
+      - {name: cmd_timeouts, type: u16, note: 켜진 뒤 명령 끊김 횟수 (넘치면 0부터)}
+      - {name: last_seq, type: u16, note: 마지막으로 받은 BASE_CMD 순번}
+
+  - id: 0x2F0
+    name: BASE_INFO
+    dir: base_to_pi
+    status: draft
+    when: 켜질 때, REQUEST_INFO 를 받을 때
+    fields:
+      - {name: git, type: u32, note: 펌웨어 git 커밋 앞 8자리 (16진수 그대로, 예 0x7cd36226)}
+      - {name: board, type: u8, enum: {1: EQUIPMENT, 2: BASE}}
+      - {name: proto, type: u8, note: 메시지 판. B1 = 1}
+      - {name: dirty, type: u8, note: 1 이면 커밋하지 않은 변경으로 빌드}
+      - {name: reserved, type: u8, value: 0}
+
+  # ------------------------------------------------------------------ 모형 설비 NUCLEO #1 ↔ 설비 게이트웨이
+  # 진동 경로 (interfaces/mcu/equipment_vibration.yaml F1 판을 그대로 옮김, docs/vibration-data-spec.md 4장).
+  # EQ_CMD·EQ_CTRL·EQ_STATUS·EQ_POS·EQ_INFO 와 EQ_CONFIG 운동 설정(0x10~)은 #200 에서 바이트 배치를 제안 (draft).
+  - id: 0x310
+    name: EQ_CONFIG
+    dir: gateway_to_equipment
+    status: agreed
+    when: 시작 시, 설정 바꿀 때 (DISABLED 또는 대기에서만 적용)
+    fields:
+      - name: param
+        type: u8
+        enum: {0x01: ACC_RATE_CODE, 0x02: ACC_DATA_FORMAT, 0x03: ACC_WATERMARK,
+               0x10: RAMP_ACCEL, 0x11: STROKE_MIN, 0x12: STROKE_MAX, 0x13: PARK_POS, 0x14: HOME_SPEED,
+               0x15: HOME_TIMEOUT_MS, 0x16: HOME_BACKOFF, 0x17: DWELL_MS, 0x18: MAX_RPS_CENTI, 0x19: DIR_SIGN,
+               0x1A: MICROSTEP}
+      - {name: reserved, type: u8, value: 0}
+      - {name: value, type: i32}
+    notes:
+      ACC_RATE_CODE: "ADXL345 BW_RATE 값. 0x0D=800 Hz, 0x0E=1600 Hz(기본), 0x0F=3200 Hz. LOW_POWER는 항상 0"
+      ACC_DATA_FORMAT: "0x0B 고정(FULL_RES, ±16 g, 오른쪽 정렬). 다른 값은 범위 오류"
+      ACC_WATERMARK: "1..31, 기본 16. 블록 하나의 샘플 수"
+      RAMP_ACCEL: "(draft -200) 가감속 [스텝/s²], 기본 6400 (= 2 회전/s², 1/16 스텝)"
+      STROKE_MIN: "(draft -200) 왕복 가까운 끝 [스텝, 원점 기준], 기본 800"
+      STROKE_MAX: "(draft -200) 왕복 먼 끝 [스텝], 기본 9600. 이동 한계(TRAVEL_LIMIT)도 이 값 + HOME_BACKOFF"
+      PARK_POS: "(draft -200) 주차 위치 [스텝], 기본 5200 (스트로크 가운데)"
+      HOME_SPEED: "(draft -200) 원점 잡기 속도 [스텝/s], 기본 800"
+      HOME_TIMEOUT_MS: "(draft -200) 원점 잡기 제한 시간 [ms], 기본 30000"
+      HOME_BACKOFF: "(draft -200) 스위치가 눌린 뒤 물러나는 거리 [스텝], 기본 400. 물러난 자리가 위치 0"
+      DWELL_MS: "(draft -200) 왕복 끝에서 멈춰 있는 시간 [ms], 기본 500"
+      MAX_RPS_CENTI: "(draft -200) 축 회전 속도 상한 [0.01 회전/s], 기본 500"
+      DIR_SIGN: "(draft -200) +1 또는 -1. + = 모터에서 멀어짐 (equipment-wiring.md 2장 방향 맞추기)"
+      MICROSTEP: "(draft -200) A4988 MS1~3 설정과 같게, 기본 16. 축 한 바퀴 = 200 × MICROSTEP 스텝"
+
+  - id: 0x390
+    name: EQ_CONFIG_ACK
+    dir: equipment_to_gateway
+    status: agreed
+    when: EQ_CONFIG를 받을 때마다
+    fields:
+      - {name: param, type: u8}
+      - {name: result, type: u8, enum: {0: OK, 1: UNKNOWN_PARAM, 2: OUT_OF_RANGE, 3: BUSY}}
+      - {name: applied, type: i32, note: 지금 적용된 값(거절이면 기존 값)}
+
+  - id: 0x381
+    name: EQ_BLOCK
+    dir: equipment_to_gateway
+    status: agreed
+    when: 센서 FIFO 워터마크마다(센서별)
+    fields:
+      - {name: seq, type: u8, note: 센서별 블록 순번. 255 다음 0}
+      - name: flags
+        type: u8
+        bits:
+          0: {name: SENSOR, values: {0: S_A, 1: S_B}}
+          1-2: {name: MOTION, values: {0: STOP, 1: ACCEL, 2: CONST, 3: DECEL}, note: 블록 마지막 샘플 시점의 상태}
+          3: {name: DIR_NEG, values: {0: "+", 1: "-"}}
+          4: {name: GAP, note: 이 블록 앞에서 센서 FIFO가 넘침(OVERRUN). 앞 블록과 샘플이 이어지지 않음}
+          5: {name: TS_LATE, note: 시각이 워터마크 인터럽트 순간이 아님(밀린 FIFO를 이어 읽음)}
+          6: {name: MIXED, note: 블록 도중 운동 상태가 바뀜}
+          7: {name: BLOCK_RESERVED, value: 0}
+      - {name: t_last_us, type: u32, note: "MCU µs 자유 카운터. 워터마크 인터럽트 순간 = 이 블록 마지막 샘플이 들어온 시각. 약 71.6분마다 넘침"}
+      - {name: steps, type: u16, note: "같은 센서의 앞 블록 이후 낸 스텝 펄스 수(방향 무관 절댓값)"}
+
+  - id: 0x382
+    name: EQ_SAMPLE
+    dir: equipment_to_gateway
+    status: agreed
+    when: 블록마다 watermark개(머리 프레임 바로 뒤에 이어서)
+    fields:
+      - {name: seq, type: u8, note: 소속 블록 순번(머리 프레임과 같음)}
+      - name: sensor_idx
+        type: u8
+        bits:
+          0-4: {name: IDX, note: "블록 안 순번 0..watermark-1 (오래된 샘플이 0)"}
+          5-6: {name: SAMPLE_RESERVED, value: 0}
+          7: {name: SAMPLE_SENSOR, values: {0: S_A, 1: S_B}}
+      - {name: x, type: i16, note: "ADXL345 DATAX 원시값(오른쪽 정렬, 부호 확장, FULL_RES 13비트: -4096..4095)"}
+      - {name: y, type: i16}
+      - {name: z, type: i16}
+
+  - id: 0x300
+    name: EQ_CMD
+    dir: gateway_to_equipment
+    status: draft
+    when: 요청 시 (equipment-protocol.md 4.4 cmd 의 HOME·RUN·STOP·PARK)
+    fields:
+      - {name: action, type: u8, enum: {1: HOME, 2: RUN, 3: STOP, 4: PARK}}
+      - {name: rps_centi, type: u16, unit: 0.01 rev/s, note: RUN 의 축 회전 속도 (예 200 = 2.0 회전/s). 다른 동작은 0}
+      - {name: measure, type: u8, note: 1 이면 가속도 측정 켬, 0 이면 끔 (블록 전송)}
+
+  - id: 0x301
+    name: EQ_CTRL
+    dir: gateway_to_equipment
+    status: draft
+    when: 요청 시
+    fields:
+      - {name: cmd, type: u8, enum: {1: ENABLE, 2: DISABLE, 3: CLEAR_FAULT, 4: REQUEST_INFO}}
+
+  - id: 0x384
+    name: EQ_STATUS
+    dir: equipment_to_gateway
+    status: draft
+    when: 10 Hz + 상태·모드·고장이 바뀔 때
+    fields:
+      - {name: state, type: u8, enum: {0: DISABLED, 1: ENABLED, 2: FAULT}}
+      - {name: mode, type: u8, enum: {0: NO_HOME, 1: HOMING, 2: IDLE, 3: RUNNING, 4: PARKING}, note: ENABLED 일 때 뜻이 있다}
+      - {name: fault, type: u8, enum: {0: NONE, 1: HOMING_TIMEOUT, 2: HOME_SWITCH_DURING_RUN, 3: TRAVEL_LIMIT, 4: SERIAL_FRAME_ERRORS},
+         note: 래치된 고장 (equipment-protocol.md 5.4 와 같은 이름)}
+      - name: flags
+        type: u8
+        bits:
+          0: {name: HOMED, note: 원점 있음}
+          1: {name: PARKED, note: 주차 위치에 멈춤}
+          2: {name: SENSOR_A_OK, note: S_A DEVID 0xE5 확인}
+          3: {name: SENSOR_B_OK}
+          4: {name: MEASURING, note: 가속도 블록을 보내는 중}
+          5: {name: IWDG_RESET, note: 마지막 재시작이 워치독 때문}
+      - {name: home_error, type: i16, unit: step, note: "마지막 원점 오차 (스위치가 눌린 위치 - 기대 위치). 켜진 뒤 처음이면 -32768"}
+      - {name: overruns_a, type: u8, note: S_A FIFO 넘침 누적 (넘치면 0부터, 게이트웨이가 차이로 센다)}
+      - {name: overruns_b, type: u8}
+
+  - id: 0x385
+    name: EQ_POS
+    dir: equipment_to_gateway
+    status: draft
+    when: 10 Hz
+    fields:
+      - {name: position, type: i32, unit: step, note: 원점 기준 위치 (+ = 모터에서 멀어짐). 원점이 없으면 켜진 뒤 센 값}
+      - {name: step_hz, type: u16, unit: Hz, note: 지금 스텝 주파수 (축 회전 속도 = step_hz / (200 × MICROSTEP))}
+      - name: pos_flags
+        type: u8
+        bits:
+          0: {name: HOME_SWITCH, note: 원점 스위치 눌림}
+          1: {name: DIR_NEG, note: 지금 방향 − (모터 쪽)}
+          2-3: {name: MOTION, values: {0: STOP, 1: ACCEL, 2: CONST, 3: DECEL}}
+      - {name: reserved, type: u8, value: 0}
+
+  - id: 0x3F0
+    name: EQ_INFO
+    dir: equipment_to_gateway
+    status: draft
+    when: 켜질 때, REQUEST_INFO 를 받을 때
+    fields:
+      - {name: git, type: u32, note: 펌웨어 git 커밋 앞 8자리}
+      - {name: board, type: u8, enum: {1: EQUIPMENT, 2: BASE}}
+      - {name: proto, type: u8, note: 메시지 판}
+      - {name: dirty, type: u8, note: 1 이면 커밋하지 않은 변경으로 빌드}
+      - {name: reserved, type: u8, value: 0}
+
+test_vectors:
+  - {message: BASE_CMD, value: {left: 5000, right: -1200, seq: 0x1234},
+     frame_hex: "AA 00 02 06 88 13 50 FB 34 12 A1 98"}
+  - {message: BASE_CTRL, value: {cmd: 1}, frame_hex: "AA 01 02 01 01 04 BF"}
+  - {message: BASE_TEST, value: {left: 150, right: -150}, frame_hex: "AA 02 02 04 96 00 6A FF 7C 88"}
+  - {message: BASE_CONFIG, value: {param: 0x04, reserved: 0, value: 0.2},
+     frame_hex: "AA 10 02 06 04 00 CD CC 4C 3E 26 25"}
+  - {message: BASE_CONFIG_ACK, value: {param: 0x04, result: 0, applied: 0.2},
+     frame_hex: "AA 90 02 06 04 00 CD CC 4C 3E 94 9A"}
+  - {message: BASE_ODOM, value: {left: 0xFFF0, right: 0x0010, t_us: 123456789},
+     frame_hex: "AA 81 02 08 F0 FF 10 00 15 CD 5B 07 07 E1"}
+  - {message: BASE_STATUS, value: {state: 2, faults: 0x01, flags: 0x01, reserved: 0, cmd_timeouts: 3, last_seq: 0x1234},
+     frame_hex: "AA 82 02 08 02 01 01 00 03 00 34 12 FA 18"}
+  - {message: BASE_INFO, value: {git: 0x7cd36226, board: 2, proto: 1, dirty: 0, reserved: 0},
+     frame_hex: "AA F0 02 08 26 62 D3 7C 02 01 00 00 B9 1F"}
+  # 진동 규격 4-5 (기준 구현 tools/vibration_ref 가 만든 값)
+  - {message: EQ_BLOCK, value: {seq: 0x2A, flags: 0x0D, t_last_us: 0x12345678, steps: 32},
+     frame_hex: "AA 81 03 08 2A 0D 78 56 34 12 20 00 56 40"}
+  - {message: EQ_SAMPLE, value: {seq: 0x2A, sensor_idx: 0x83, x: -5, y: 12, z: 256},
+     frame_hex: "AA 82 03 08 2A 83 FB FF 0C 00 00 01 EB AB"}
+  - {message: EQ_CMD, value: {action: 2, rps_centi: 200, measure: 1}, frame_hex: "AA 00 03 04 02 C8 00 01 37 C4"}
+  - {message: EQ_CTRL, value: {cmd: 1}, frame_hex: "AA 01 03 01 01 34 88"}
+  - {message: EQ_STATUS, value: {state: 1, mode: 3, fault: 0, flags: 0x1D, home_error: -12, overruns_a: 2, overruns_b: 0},
+     frame_hex: "AA 84 03 08 01 03 00 1D F4 FF 02 00 1E D2"}
+  - {message: EQ_POS, value: {position: 4800, step_hz: 6400, pos_flags: 0x0A, reserved: 0},
+     frame_hex: "AA 85 03 08 C0 12 00 00 00 19 0A 00 6B 22"}
+  - {message: EQ_INFO, value: {git: 0x7cd36226, board: 1, proto: 1, dirty: 0, reserved: 0},
+     frame_hex: "AA F0 03 08 26 62 D3 7C 01 01 00 00 20 EB"}
+  - {message: EQ_CONFIG, value: {param: 0x17, reserved: 0, value: 500}, frame_hex: "AA 10 03 06 17 00 F4 01 00 00 95 92"}

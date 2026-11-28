@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mm_connectivity</name>
+  <version>0.1.0</version>
+  <description>모바일 매니퓰레이터 외부 연결 층 (software-architecture 6-2): 시연 에피소드 기록기(recorder), 조종 입구(관절 목표 → 팔 제어기, Servo 출력 → 관절 목표), 서버 지시 연결(mqtt_bridge, 시뮬과 공용 지시 처리 코어)</description>
+  <maintainer email="maintainer@example.com">minwookim</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>mm_interfaces</exec_depend>
+  <exec_depend>rosbag2_py</exec_depend>
+  <exec_depend>rosbag2_storage_mcap</exec_depend>
+  <exec_depend>rosidl_runtime_py</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>trajectory_msgs</exec_depend>
+  <exec_depend>builtin_interfaces</exec_depend>
+  <exec_depend>moveit_msgs</exec_depend>
+  <!-- mqtt_bridge.py: 서버 지시 연결 (Pi 에는 사람이 apt 로 설치) -->
+  <exec_depend>python3-paho-mqtt</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

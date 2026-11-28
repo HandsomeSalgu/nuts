@@ -1,0 +1,185 @@
+<?xml version="1.0"?>
+<!--
+  2륜 구동 차체: 실물 CAD 형상.
+  Fusion `MM 차체 배치`에서 내보낸 mm_robot 모델(2026-11-13)의 메쉬·치수·질량을 옮겼다.
+  이전의 상자 모형(10/21 러프 합의 치수 + 가정값)을 대신한다.
+
+  보이는 모양: meshes/visual/base_mm/ 의 STL 5개 (단위 m, base_link·바퀴 링크 좌표 그대로)
+  충돌 형상: 상자 86개 (base_collision.xacro), 바퀴는 원기둥, 캐스터는 구.
+    원본 CAD 메쉬는 충돌 형상으로 쓰지 않는다 (README 메쉬 절).
+  질량·무게중심·관성: 부품 부피 × 가정 밀도로 구한 값 (⚠️ 실측 전)
+
+  프레임: base_footprint(바닥 투영) - base_link(구동축 중점)
+    - left/right_wheel_link (continuous), caster_front/rear_link, deck_link(상판 윗면, 구동축 바로 위)
+    - imu_link(BNO055 자리), tool_setter_link(툴 세터 자리): 형상 없는 프레임
+    - front_camera_link → front_camera_optical_frame: 마스트 위 C920 (Docs/spec/frames.md 이름).
+      22° 숙임. 형상은 차체 메쉬·충돌 상자에 들어 있다
+
+  바퀴 반지름·간격을 바꾸면 같은 값을 쓰는 곳도 함께 바꾼다:
+    robot_gazebo/urdf/base.gazebo.xacro, robot_isaac/isaac/isaac_moveit.py, robot_isaac/isaac/wheel_odom.py
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find robot_description)/urdf/base_collision.xacro" />
+
+  <xacro:property name="PI" value="3.141592653589793" />
+  <xacro:property name="base_mesh" value="package://robot_description/meshes/visual/base_mm" />
+
+  <!-- 실물 치수 [m]. robot.urdf.xacro 도 base_wheel_radius 를 쓴다 (LiDAR 높이 환산) -->
+  <xacro:property name="base_wheel_radius" value="0.03375" />
+  <xacro:property name="base_wheel_separation" value="0.247" />  <!-- 좌우 바퀴 중심 간격 -->
+  <xacro:property name="base_wheel_width" value="0.027" />
+  <xacro:property name="base_wheel_mass" value="0.075" />
+  <xacro:property name="base_caster_x" value="0.12998" />        <!-- 구동축에서 앞뒤 캐스터까지 -->
+  <xacro:property name="base_caster_radius" value="0.0125" />
+  <xacro:property name="base_caster_mass" value="0.02" />
+  <xacro:property name="base_deck_z" value="0.09464" />          <!-- base_link 에서 상판 윗면까지 -->
+
+  <xacro:macro name="box_inertial" params="m x y z *origin">
+    <inertial>
+      <xacro:insert_block name="origin" />
+      <mass value="${m}" />
+      <inertia ixx="${m * (y * y + z * z) / 12}" ixy="0" ixz="0"
+               iyy="${m * (x * x + z * z) / 12}" iyz="0" izz="${m * (x * x + y * y) / 12}" />
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="base_visual" params="file r g b">
+    <visual>
+      <geometry>
+        <mesh filename="${base_mesh}/${file}.stl" />
+      </geometry>
+      <material name="mm_${file}">
+        <color rgba="${r} ${g} ${b} 1.0" />
+      </material>
+    </visual>
+  </xacro:macro>
+
+  <xacro:macro name="mobile_base">
+    <xacro:property name="wheel_r" value="${base_wheel_radius}" />
+    <xacro:property name="wheel_w" value="${base_wheel_width}" />
+    <xacro:property name="wheel_m" value="${base_wheel_mass}" />
+    <xacro:property name="caster_r" value="${base_caster_radius}" />
+    <xacro:property name="caster_m" value="${base_caster_mass}" />
+
+    <link name="base_footprint" />
+    <joint name="base_footprint_joint" type="fixed">
+      <parent link="base_footprint" />
+      <child link="base_link" />
+      <origin xyz="0 0 ${wheel_r}" rpy="0 0 0" />
+    </joint>
+
+    <link name="base_link">
+      <inertial>
+        <origin xyz="-0.02371 0.00305 0.0557" rpy="0 0 0" />
+        <mass value="3.61936" />
+        <inertia ixx="3.6910e-02" ixy="3.5662e-03" ixz="9.6580e-03"
+                 iyy="5.1881e-02" iyz="-5.9681e-03" izz="3.7043e-02" />
+      </inertial>
+      <xacro:base_visual file="chassis" r="0.33" g="0.35" b="0.38" />
+      <xacro:base_visual file="printed" r="0.86" g="0.86" b="0.82" />
+      <xacro:base_visual file="electronics" r="0.13" g="0.30" b="0.22" />
+      <xacro:mobile_base_collision />
+    </link>
+
+    <!-- 상판 윗면, 구동축 바로 위: 팔·거치대 장착 기준 -->
+    <link name="deck_link" />
+    <joint name="deck_joint" type="fixed">
+      <parent link="base_link" />
+      <child link="deck_link" />
+      <origin xyz="0 0 ${base_deck_z}" rpy="0 0 0" />
+    </joint>
+
+    <xacro:macro name="drive_wheel" params="side y">
+      <link name="${side}_wheel_link">
+        <inertial>
+          <mass value="${wheel_m}" />
+          <inertia ixx="${wheel_m * (3 * wheel_r * wheel_r + wheel_w * wheel_w) / 12}" ixy="0" ixz="0"
+                   iyy="${wheel_m * wheel_r * wheel_r / 2}" iyz="0"
+                   izz="${wheel_m * (3 * wheel_r * wheel_r + wheel_w * wheel_w) / 12}" />
+        </inertial>
+        <visual>
+          <geometry>
+            <mesh filename="${base_mesh}/wheel_${side}.stl" />
+          </geometry>
+          <material name="wheel_black">
+            <color rgba="0.08 0.08 0.08 1.0" />
+          </material>
+        </visual>
+        <collision>
+          <origin xyz="0 0 0" rpy="${PI / 2} 0 0" />
+          <geometry>
+            <cylinder radius="${wheel_r}" length="${wheel_w}" />
+          </geometry>
+        </collision>
+      </link>
+      <joint name="${side}_wheel_joint" type="continuous">
+        <parent link="base_link" />
+        <child link="${side}_wheel_link" />
+        <origin xyz="0 ${y} 0" rpy="0 0 0" />
+        <axis xyz="0 1 0" />
+      </joint>
+    </xacro:macro>
+
+    <xacro:drive_wheel side="left" y="${base_wheel_separation / 2}" />
+    <xacro:drive_wheel side="right" y="${-base_wheel_separation / 2}" />
+
+    <!-- 볼 캐스터: 충돌만 구로 둔다 (보이는 모양은 차체 메쉬에 들어 있다) -->
+    <xacro:macro name="caster" params="name x">
+      <link name="${name}_link">
+        <inertial>
+          <mass value="${caster_m}" />
+          <inertia ixx="${2 * caster_m * caster_r * caster_r / 5}" ixy="0" ixz="0"
+                   iyy="${2 * caster_m * caster_r * caster_r / 5}" iyz="0"
+                   izz="${2 * caster_m * caster_r * caster_r / 5}" />
+        </inertial>
+        <collision>
+          <geometry>
+            <sphere radius="${caster_r}" />
+          </geometry>
+        </collision>
+      </link>
+      <joint name="${name}_joint" type="fixed">
+        <parent link="base_link" />
+        <child link="${name}_link" />
+        <origin xyz="${x} 0 ${caster_r - wheel_r}" rpy="0 0 0" />
+      </joint>
+      <!-- 캐스터는 마찰 없이 미끄러지게 (볼 캐스터 근사) -->
+      <gazebo reference="${name}_link">
+        <mu1>0.0</mu1>
+        <mu2>0.0</mu2>
+      </gazebo>
+    </xacro:macro>
+
+    <xacro:caster name="caster_front" x="${base_caster_x}" />
+    <xacro:caster name="caster_rear" x="${-base_caster_x}" />
+
+    <!-- 센서·기준 자리 (형상 없음). 값은 CAD 위치 -->
+    <link name="imu_link" />
+    <joint name="imu_joint" type="fixed">
+      <parent link="base_link" />
+      <child link="imu_link" />
+      <origin xyz="0.0835 0 0.09175" rpy="0 0 0" />
+    </joint>
+
+    <link name="tool_setter_link" />
+    <joint name="tool_setter_joint" type="fixed">
+      <parent link="base_link" />
+      <child link="tool_setter_link" />
+      <origin xyz="0.115 0.03 0.14725" rpy="0 0 0" />
+    </joint>
+
+    <!-- 마스트 위 C920. x = 광축(앞), 22° 숙임 -->
+    <link name="front_camera_link" />
+    <joint name="front_camera_joint" type="fixed">
+      <parent link="base_link" />
+      <child link="front_camera_link" />
+      <origin xyz="-0.1064 0.085 0.34105" rpy="0 0.38397 0" />
+    </joint>
+    <link name="front_camera_optical_frame" />
+    <joint name="front_camera_optical_joint" type="fixed">
+      <parent link="front_camera_link" />
+      <child link="front_camera_optical_frame" />
+      <origin xyz="0 0 0" rpy="${-PI / 2} 0 ${-PI / 2}" />
+    </joint>
+  </xacro:macro>
+</robot>

@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mm_teleop</name>
+  <version>0.1.0</version>
+  <description>관절·끝단(TCP) 공간 원격 조작: 속도 비율 명령 → 관절 목표(/teleop/joint_target). 세션, 끊김 처리, 속도 상한, TCP 는 공구 접근 방향 기준 IK. 손목 영상 터치 이동: 화소 → 점(/teleop/locate), 점 앞으로 다가감</description>
+  <maintainer email="maintainer@example.com">LsMin124</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>mm_interfaces</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
+  <!-- 첫 세션에 팔 켜기 (teleop_power.py) -->
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>lifecycle_msgs</exec_depend>
+  <exec_depend>builtin_interfaces</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

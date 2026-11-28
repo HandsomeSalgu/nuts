@@ -1,0 +1,46 @@
+# EC2 공용 구성: Caddy(80/443) + Jenkins. 서버의 ~/nuts/infra 에서 실행한다.
+#   docker compose up -d
+# 앱(백엔드·DB)은 환경별로 app/compose.yml 에서 따로 띄운다.
+# 인터넷에 여는 포트는 Caddy의 80/443 뿐이다. 다른 서비스에는 ports 를 넣지 않는다.
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      # 파일 대신 폴더를 마운트한다. 파일 하나만 마운트하면 편집기로 고친 내용이 컨테이너에 반영되지 않는다.
+      - ./caddy:/etc/caddy:ro
+      # 관제 화면 빌드 결과 (deploy/deploy.sh 가 a201-web/dev, a201-web/prod 에 채운다)
+      - ../../a201-web:/srv/web:ro
+      - caddy_data:/data
+    networks: [edge]
+
+  jenkins:
+    # 공식 이미지에 검사 도구(ruff, gitleaks)를 더한 이미지. 바꾼 뒤: docker compose up -d --build jenkins
+    build: ./jenkins
+    image: a201-jenkins
+    restart: unless-stopped
+    # EC2 15GB·4코어에 서비스와 같이 올라가므로 상한을 둔다. 동시 빌드는 Jenkins 설정에서 1개로 제한.
+    mem_limit: 3g
+    cpus: "2"
+    environment:
+      - JAVA_OPTS=-Xmx2g
+      - JENKINS_OPTS=--prefix=/jenkins
+      - TZ=Asia/Seoul
+      # 저장소의 Git LFS 파일(CAD 등 수백 MB)은 빌드에 필요 없다. 받지 않고 포인터 파일로 둔다.
+      - GIT_LFS_SKIP_SMUDGE=1
+    extra_hosts:
+      # 배포 단계에서 컨테이너 밖 EC2 호스트로 SSH 하기 위한 이름 (deploy/deploy.sh 참고)
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    networks: [edge]
+
+networks:
+  # Caddy가 앱 컨테이너로 프록시할 때 같이 쓰는 네트워크. app/compose.yml 도 여기에 붙는다.
+  edge:
+    name: edge
+
+volumes:
+  caddy_data:
+  jenkins_home:

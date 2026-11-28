@@ -1,0 +1,6 @@
+# MCAP → LeRobot 변환기. 설치는 README 참고.
+# lerobot 은 AI 학습 환경과 같은 커밋 (ai/docs/compute-env.md, 0.6.2).
+# [dataset] = PyAV·torchcodec 등 데이터셋 쓰기·읽기
+lerobot[dataset] @ git+https://github.com/huggingface/lerobot@3991580a
+mcap==1.6.0
+mcap-ros2-support==0.6.0

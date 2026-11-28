@@ -1,0 +1,29 @@
+# 엔드이펙터(TCP, gripper_frame_link)를 목표 위치로 보내고 TCP z축을 접근 방향에 맞춘다.
+# 팔이 5축이라 임의의 6자유도 자세는 못 맞춘다: 위치 3 + 접근 방향 2 만 맞추고 축 회전은 자유.
+# 단위는 SI (m, rad). 스킬 액션 공통 형식: 진행(feedback) · 코드 · 사유.
+
+# ---- 목표 ----
+geometry_msgs/PointStamped target    # 목표 위치. header.frame_id 가 비면 base_footprint
+geometry_msgs/Vector3 approach       # 접근 방향 (target 프레임 기준, 길이는 상관없음). 0 벡터는 잘못된 목표
+float64 position_tolerance           # [m] 0 이면 0.002
+float64 angle_tolerance              # [rad] 접근 방향 허용 오차. 0 이면 10°
+float64 velocity_scaling             # (0, 1] 관절 속도 한계 대비 비율. 0 이면 0.3
+---
+# ---- 결과 ----
+uint8 SUCCESS=0
+uint8 INVALID_GOAL=1        # 프레임 변환 실패, 0 벡터 접근 방향, 범위 밖 값
+uint8 UNREACHABLE=2         # 허용 오차 안에 드는 IK 해가 없다 (실행하지 않음)
+uint8 IN_COLLISION=3        # IK 해는 있지만 모두 충돌 (실행하지 않음)
+uint8 PLAN_FAILED=4         # 경로 계획 실패 (실행하지 않음)
+uint8 EXECUTION_FAILED=5    # 실행 실패 또는 실행 뒤 허용 오차를 벗어남
+uint8 CANCELED=6            # 실행 전에 취소됨
+uint8 code
+string reason
+string[] joint_names
+float64[] joint_positions   # 목표로 쓴 관절값 [rad]
+float64 position_error      # 실행 뒤 /joint_states 로 계산한 TCP 위치 오차 [m] (실행 안 했으면 IK 오차)
+float64 angle_error         # 같은 방식의 접근 방향 오차 [rad]
+---
+# ---- 진행 ----
+string stage                # ik, plan_execute, verify
+float32 progress            # 0~1

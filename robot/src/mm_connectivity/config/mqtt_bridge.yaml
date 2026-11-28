@@ -1,0 +1,21 @@
+# mqtt_bridge.py 설정 (실물 mm-01, 뼈대: 단계 실행은 모두 stub)
+mqtt_bridge:
+  ros__parameters:
+    robot_id: mm-01                 # 규격 2장
+    # 브로커 (infra/README "MQTT 브로커"). stub 이라 dev 브로커에만 붙는다 (체결은 NG 로 보고).
+    # 운영은 ws_path /mqtt. 시뮬이 dev 에 mm-01 로 붙어 있으면 같은 시간에 띄우지 않는다
+    # (클라이언트 ID 가 같아 서로 끊고, 같은 지시를 둘 다 실행한다. robot_isaac sim_mission_dev.yaml)
+    broker_host: example.com
+    broker_port: 443
+    transport: websockets           # tcp | websockets
+    ws_path: /dev/mqtt
+    tls: true
+    username: mm-01                 # 비밀번호는 환경 변수 MQTT_PASSWORD (파일에 두지 않는다)
+
+    stub_delay: 2.0                 # [s] 단계마다 기다린 뒤 보고 (점검은 볼트마다)
+    known_bits: [HEX3, SKT7, PH2]   # 규격 5.6
+    initial_bit: HEX3               # 툴체인이 없어 처음부터 달려 있다고 본다
+
+    # 원격 조작 서버 경로 (Docs/spec/teleop-protocol.md v0.7). teleop_node·touch_target 과 같이 뜬다
+    teleop: true
+    teleop_stale: 1.0               # [s] ⚠️ T_stale (사람이 정함): 서버 ts 가 이보다 오래된 teleop 명령은 버린다

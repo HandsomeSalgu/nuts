@@ -1,0 +1,34 @@
+# 공통 기본값만 둔다. 기술 스택이 정해지면 스택별 항목(빌드 산출물, 의존성 디렉터리 등)을 아래에 추가한다.
+
+# 환경 변수 · 비밀 정보 — 예시 파일만 추적한다
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# IDE / 에디터 개인 설정
+.idea/
+*.iml
+.vscode/
+*.swp
+*~
+
+# 파이썬 캐시 (테스트·launch 를 돌리면 생긴다)
+__pycache__/
+*.pyc
+
+# 로그
+*.log
+logs/
+
+# Claude Code 개인 설정 · 세션 산출물
+# (.claude/settings.json 과 .claude/safety-paths.txt 는 팀 공용이라 추적한다)
+/.claude/settings.local.json
+/.claude/logs/

@@ -1,0 +1,13 @@
+# 시연 에피소드 기록 종료 (recorder). 결과는 episode.json 에 남는다.
+uint8 SUCCESS=0    # 작업 성공. 학습에 쓴다
+uint8 FAILURE=1    # 작업 실패. 남기되 표시한다
+uint8 DISCARD=2    # 잘못 찍음. 폴더를 지운다
+uint8 outcome
+string notes       # 자유 메모 (선택, 시작 메모 뒤에 붙는다)
+---
+bool success
+string message
+string episode_id
+string path        # DISCARD 면 빈 값
+float64 duration   # [s] 기록 시계(use_sim_time 이면 시뮬 시간) 기준
+uint64 message_count

@@ -1,0 +1,18 @@
+[project]
+name = "a201-equipment-gateway"
+version = "0.1.0"
+description = "설비 게이트웨이 (Docs/spec/equipment-protocol.md, api.md 6.4·7.1)"
+requires-python = ">=3.10"
+dependencies = [
+    "paho-mqtt>=2.1",
+    "numpy>=1.26",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

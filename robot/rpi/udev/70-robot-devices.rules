@@ -1,0 +1,20 @@
+# 로봇 Pi(mm-01) USB 장치 이름 고정 (hardware-architecture.md 4-2)
+# /dev/ttyACM* 번호는 잡히는 순서를 따른다. 11/12 에 팔 서보 어댑터와 NUCLEO 가 10분 사이 두 번 뒤바뀌었다.
+# 노드 설정은 아래 이름만 쓴다. 설치와 확인: robot/rpi/README.md '장치 이름 고정'.
+#
+# - 같은 칩을 쓰는 다른 장치(리더 팔 어댑터 등)와 섞이지 않게 시리얼 번호로 고른다. 장치를 바꾸면 새 번호로 고친다:
+#     udevadm info -q property -n /dev/ttyACM0 | grep ID_SERIAL_SHORT
+# - ID_MM_DEVICE_IGNORE: ModemManager 가 새 시리얼 포트에 AT 명령을 보내 보는 일을 막는다
+#   (서보 버스·MCU 에 엉뚱한 바이트가 들어가지 않게). 그래서 ModemManager 규칙(77·80번)보다 앞인 70번이다.
+
+# 팔 서보 버스 어댑터 (CH343, SO-101 팔로워)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", ATTRS{serial}=="5B90149275", SYMLINK+="servo_bus", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# LiDAR CygLiDAR D1 의 USB-UART 변환기 (Prolific PL2303)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="067b", ATTRS{idProduct}=="23a3", ATTRS{serial}=="BUBGb133812", SYMLINK+="lidar", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# 차체 MCU NUCLEO #2 (ST-LINK/V2.1 가상 시리얼)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="374b", ATTRS{serial}=="066CFF35304B4E3043045020", SYMLINK+="base_mcu", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# 머리 카메라 Logitech C920 PRO. 시리얼 번호가 없어 제품으로 고른다 (index 0 = 영상, 1 = 메타데이터)
+SUBSYSTEM=="video4linux", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="08e5", ATTR{index}=="0", SYMLINK+="head_camera"

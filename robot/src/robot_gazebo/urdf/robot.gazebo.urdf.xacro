@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!--
+  Gazebo용 전체 모델: robot_description의 전체 모델(robot.urdf.xacro) + Gazebo 플러그인(팔 관절 제어, 차동 구동, LiDAR)
+  인자 (ee, arm_x, lidar_x, lidar_h)는 robot.urdf.xacro와 같다.
+-->
+<robot name="mobile_manipulator" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find robot_description)/urdf/robot.urdf.xacro" />
+  <xacro:include filename="$(find robot_gazebo)/urdf/so101_arm.gazebo.xacro" />
+  <xacro:include filename="$(find robot_gazebo)/urdf/base.gazebo.xacro" />
+  <xacro:include filename="$(find robot_gazebo)/urdf/sensors.gazebo.xacro" />
+
+  <xacro:so101_arm_gazebo />
+  <xacro:mobile_base_gazebo />
+  <xacro:lidar_gazebo />
+</robot>

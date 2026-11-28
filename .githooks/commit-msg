@@ -1,0 +1,63 @@
+#!/bin/sh
+# 커밋 메시지 & 브랜치명 컨벤션 검사
+# 참고: Docs/GIT_CONVENTION.md
+# 활성화(팀원별 최초 1회): git config core.hooksPath .githooks
+#
+# 정규식은 commit-convention.sh 하나에서만 관리한다 (CI와 공유, 드리프트 방지).
+
+hook_dir=$(dirname "$0")
+. "$hook_dir/commit-convention.sh"
+
+# merge 커밋(git이 자동 생성한 메시지)은 검사 대상에서 제외
+if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  exit 0
+fi
+
+commit_msg_file="$1"
+subject=$(head -n1 "$commit_msg_file")
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+
+# fixup!/squash! 커밋은 rebase -i --autosquash로 합쳐질 임시 커밋이므로 통과시킨다.
+case "$subject" in
+  "fixup! "*|"squash! "*) exit 0 ;;
+esac
+
+fail=0
+
+changed_paths=$(git -c core.quotePath=false diff --cached --name-only --no-renames) || exit 1
+if readme_update_allowed "$branch" "$subject" "$changed_paths"; then
+  exit 0
+fi
+
+if ! echo "$subject" | grep -qE "$SUBJECT_PATTERN"; then
+  echo "커밋 메시지 형식이 컨벤션을 따르지 않습니다: $subject"
+  echo "  형식: [지라키] 타입(범위): 무엇을 했는지"
+  echo "  예:   [PROJ-123] feat(base): 엔코더 기반 오도메트리 발행"
+  echo "  타입: $TYPES"
+  echo "  범위: $SCOPES"
+  fail=1
+fi
+
+is_static=0
+for b in $STATIC_BRANCHES; do
+  [ "$branch" = "$b" ] && is_static=1
+done
+
+# detached HEAD(rebase -i의 reword/squash 등)에서는 브랜치가 없으므로 브랜치 검사를 생략한다
+[ -z "$branch" ] && is_static=1
+
+if [ "$is_static" -eq 0 ]; then
+  if ! echo "$branch" | grep -qE "$BRANCH_PATTERN"; then
+    echo "브랜치명이 컨벤션을 따르지 않습니다: $branch"
+    echo "  형식: 타입/지라키-영문-요약  (타입: $TYPES)"
+    echo "  예:   feat/PROJ-123-odom-publisher"
+    fail=1
+  fi
+fi
+
+if [ "$fail" -eq 1 ]; then
+  echo "참고: Docs/GIT_CONVENTION.md"
+  exit 1
+fi
+
+exit 0

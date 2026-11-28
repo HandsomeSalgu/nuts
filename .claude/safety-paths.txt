@@ -1,0 +1,11 @@
+# AI(Claude Code)가 편집할 수 없는 "안전 코드" 경로 패턴. 한 줄에 하나, 셸 glob(*) 사용.
+# 경로는 슬래시(/)로 비교한다. 대소문자는 구분하지 않는다.
+# 파트 폴더가 확정되면 실제 경로에 맞게 고친다 (고치는 MR은 안전 코드 담당자 리뷰 필수).
+# 해당 코드는 사람이 직접 설계·수정한다 (CLAUDE.md "하지 않는 일" 참고).
+*/safety/*
+*estop*
+*e_stop*
+*emergency*
+*watchdog*
+*motor_control*
+*motor_ctrl*

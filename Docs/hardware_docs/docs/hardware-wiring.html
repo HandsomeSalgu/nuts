@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>보전 로봇 배선도</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+<style>
+html, body { margin: 0; }
+img { max-width: 100%; }
+
+/* Layout: engineering drawing sheet — title block + legend, then one figure per claim (power, robot-internal signals, external comms), tables last */
+:root {
+  --bg: #eef1f2;
+  --paper: #ffffff;
+  --fg: #1a2127;
+  --muted: #58646d;
+  --rule: #c8d0d5;
+  --zone: #e6edf0;
+  --zone2: #eceff6;
+  --w-drive: #c0352b;
+  --w-logic: #a35f00;
+  --w-usb: #1c5ec3;
+  --w-serial: #08786d;
+  --w-io: #6e43b8;
+  --w-net: #4f6073;
+  --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1418; --paper: #161d22; --fg: #e3e8eb; --muted: #97a4ad; --rule: #2f3c45;
+    --zone: #1b252c; --zone2: #1d2230;
+    --w-drive: #ff7a6b; --w-logic: #f0a43a; --w-usb: #6ea8ff; --w-serial: #44cbbb; --w-io: #b897ff; --w-net: #9fb1c3;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1418; --paper: #161d22; --fg: #e3e8eb; --muted: #97a4ad; --rule: #2f3c45;
+  --zone: #1b252c; --zone2: #1d2230;
+  --w-drive: #ff7a6b; --w-logic: #f0a43a; --w-usb: #6ea8ff; --w-serial: #44cbbb; --w-io: #b897ff; --w-net: #9fb1c3;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.6; }
+.sheet { max-width: 1180px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 56px; display: grid; gap: 28px; }
+header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; }
+@media (max-width: 760px) { header { grid-template-columns: minmax(0, 1fr); } }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 6px; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.deck { margin: 0; color: var(--muted); max-width: 62ch; }
+.titleblock { border: 1.5px solid var(--fg); background: var(--paper); display: grid; grid-template-columns: auto auto; font-size: 12.5px; min-width: 0; }
+.titleblock div { padding: 5px 12px; border-bottom: 1px solid var(--rule); }
+.titleblock div:nth-child(odd) { color: var(--muted); border-right: 1px solid var(--rule); font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.04em; }
+.titleblock div:nth-last-child(-n+2) { border-bottom: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 12px 16px; background: var(--paper); border: 1px solid var(--rule); font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.legend svg { width: 34px; height: 12px; flex: none; }
+section { display: grid; gap: 10px; min-width: 0; }
+h2 { font-size: 18px; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 small { font-family: var(--mono); font-weight: 500; color: var(--muted); font-size: 12px; letter-spacing: 0.06em; margin-right: 8px; }
+figure { margin: 0; background: var(--paper); border: 1px solid var(--rule); min-width: 0; }
+.scroll { overflow-x: auto; padding: 12px; }
+.scroll svg { display: block; width: 100%; min-width: 880px; height: auto; color: var(--fg); }
+figcaption { border-top: 1px solid var(--rule); padding: 10px 16px; color: var(--muted); font-size: 13.5px; max-width: 100%; }
+figcaption b { color: var(--fg); font-weight: 600; }
+
+/* SVG parts */
+.box { fill: var(--paper); stroke: var(--fg); stroke-width: 1.2; }
+.box-d { fill: var(--paper); stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.tab { fill: var(--paper); stroke: var(--fg); stroke-width: 1; }
+.chip { fill: var(--zone); stroke: var(--rule); stroke-width: 1; }
+.zone { fill: var(--zone); }
+.zone2 { fill: var(--zone2); }
+.servo { fill: var(--paper); stroke: var(--w-serial); stroke-width: 2; }
+.t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+.t12 { fill: var(--fg); font-family: var(--sans); font-size: 12px; font-weight: 600; }
+.ts { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+.loc { fill: var(--muted); font-family: var(--sans); font-size: 10px; letter-spacing: 0.05em; }
+.tm { fill: var(--fg); font-family: var(--mono); font-size: 10px; }
+.tm11 { fill: var(--fg); font-family: var(--mono); font-size: 11.5px; }
+.tmm { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
+.mid { text-anchor: middle; }
+.rail { font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+.w { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.thin { stroke-width: 1.4; }
+.w-drive { stroke: var(--w-drive); } .w-logic { stroke: var(--w-logic); } .w-usb { stroke: var(--w-usb); }
+.w-serial { stroke: var(--w-serial); } .w-io { stroke: var(--w-io); } .w-net { stroke: var(--w-net); }
+.dash { stroke-dasharray: 6 4; }
+.harness { fill: none; stroke: var(--fg); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.pogo { fill: none; stroke: var(--fg); stroke-width: 2.5; }
+.link { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.l-drive { fill: var(--w-drive); } .l-logic { fill: var(--w-logic); } .l-usb { fill: var(--w-usb); }
+.l-serial { fill: var(--w-serial); } .l-io { fill: var(--w-io); } .l-net { fill: var(--w-net); }
+.lab { font-family: var(--mono); font-size: 10.5px; }
+.labk { font-family: var(--sans); font-size: 11px; }
+.dot { fill: var(--fg); }
+
+/* Tables */
+.tables { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .tables { grid-template-columns: minmax(0, 1fr); } }
+.tw { overflow-x: auto; background: var(--paper); border: 1px solid var(--rule); min-width: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; word-break: keep-all; overflow-wrap: break-word; }
+th { font-weight: 600; font-size: 12px; color: var(--muted); background: var(--zone); white-space: nowrap; }
+td.m { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.pending { background: var(--paper); border: 1px solid var(--rule); padding: 14px 18px; }
+.pending h2 { margin-bottom: 8px; }
+.pending ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.pending li { max-width: 80ch; }
+code { font-family: var(--mono); font-size: 0.9em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<header>
+  <div>
+    <h1>보전 로봇 배선도</h1>
+    <p class="deck">직접 제작한 차체 + SO-101 + 비트 교환식 ATC로 이루어진 1차 로봇의 전원·신호 배선과, 전용 공유기 시연 망에서 로봇·관제 PC·GPU PC·모형 설비가 주고받는 통신을 한 장에 모았습니다. 장치 이름, 포트, 통신 속도는 <code>hardware-architecture.md</code>와 같습니다.</p>
+  </div>
+  <div class="titleblock" aria-label="도면 정보">
+    <div>도면</div><div>HW-01 배선·통신</div>
+    <div>범위</div><div>1차 로봇 + 모형 설비 연결</div>
+    <div>기준</div><div>hardware-architecture.md</div>
+    <div>개정</div><div>E · 2026-10-22</div>
+  </div>
+</header>
+
+<div class="legend" aria-label="선 종류 범례">
+  <span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-drive"/></svg>구동 전원 (3S 팩)</span>
+  <span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-logic"/></svg>로직 전원 (보조배터리 5V)</span>
+  <span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-usb"/></svg>USB</span>
+  <span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-serial"/></svg>시리얼 (UART·TTL)</span>
+  <span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-io"/></svg>GPIO·I2C·PWM·엔코더</span>
+  <span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-net"/></svg>네트워크 (유선)</span>
+  <span><svg viewBox="0 0 34 12" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" class="w w-net dash"/></svg>무선·조건부·시연 경로 밖</span>
+</div>
+
+<!-- ============ FIGURE 1: POWER ============ -->
+<section id="power">
+  <h2><small>그림 1</small>전원 배선</h2>
+  <figure>
+    <div class="scroll">
+<svg viewBox="0 0 1120 675" role="img" aria-label="보조배터리가 USB-C PD로 Pi 5, USB-A로 USB 허브에 로직 전원을 주고(전원 시험 실패 시 PD 트리거와 5V 강압으로 대체), 3S 팩 A·B·C(셀과 BMS)가 각각 XT30과 INA226을 거쳐 바퀴 모터 드라이버 A·B와 서보 어댑터·팔 서보에 구동 전원을 주는 전원 배선도. 하드웨어 비상정지와 퓨즈는 없고, 정지는 MCU·서보 자체 보호, 소프트웨어 정지, XT30 분리의 세 겹">
+  <defs>
+    <marker id="p-drive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-drive"/></marker>
+    <marker id="p-logic" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-logic"/></marker>
+  </defs>
+
+  <!-- logic: power bank (always on) -->
+  <text x="40" y="36" class="rail l-logic">로직 · 보조배터리 · 팩을 빼도 항상 켜짐</text>
+  <rect x="40" y="55" width="170" height="210" class="box"/>
+  <text x="52" y="71" class="loc">상판</text>
+  <text x="52" y="91" class="t">보조배터리</text>
+  <text x="52" y="108" class="ts">ROMOSS PEA40 Pro</text>
+  <text x="52" y="214" class="ts">여러 포트를 함께 쓰면</text>
+  <text x="52" y="231" class="ts">합계 5V 3A(15W)로 줄어듦</text>
+  <text x="52" y="248" class="ts">→ 전원 시험 필수</text>
+  <line x1="210" y1="80" x2="598" y2="80" class="w w-logic" marker-end="url(#p-logic)"/>
+  <text x="224" y="72" class="lab l-logic">USB-C PD</text>
+  <rect x="600" y="55" width="190" height="50" class="box"/>
+  <text x="612" y="77.0" class="t">Raspberry Pi 5</text>
+  <text x="612" y="93.0" class="ts">usb_max_current_enable=1</text>
+  <line x1="790" y1="80" x2="868" y2="80" class="w w-logic" marker-end="url(#p-logic)"/>
+  <rect x="870" y="55" width="220" height="50" class="box"/>
+  <text x="882" y="77.0" class="t">Pi 직결 USB 장치</text>
+  <text x="882" y="93.0" class="ts">손목 카메라 · C920 · 서보 어댑터 로직</text>
+  <line x1="210" y1="240" x2="598" y2="240" class="w w-logic" marker-end="url(#p-logic)"/>
+  <text x="224" y="232" class="lab l-logic">USB-A</text>
+  <rect x="600" y="215" width="190" height="50" class="box"/>
+  <text x="612" y="237.0" class="t">USB 허브</text>
+  <text x="612" y="253.0" class="ts">외부 전원 입력</text>
+  <line x1="790" y1="240" x2="868" y2="240" class="w w-logic" marker-end="url(#p-logic)"/>
+  <rect x="870" y="215" width="220" height="50" class="box"/>
+  <text x="882" y="237.0" class="t">허브 하위 장치</text>
+  <text x="882" y="253.0" class="ts">USB-UART(D1) · NUCLEO #2</text>
+  <text x="260" y="124" class="labk l-logic">조건부 · 전원 시험 실패 시</text>
+  <line x1="210" y1="160" x2="258" y2="160" class="w w-logic dash" marker-end="url(#p-logic)"/>
+  <rect x="260" y="138" width="120" height="44" class="box-d"/>
+  <text x="320.0" y="157.0" class="t12 mid">PD 트리거</text>
+  <text x="320.0" y="172.0" class="ts mid">USB-C · 20V</text>
+  <line x1="380" y1="160" x2="418" y2="160" class="w w-logic dash" marker-end="url(#p-logic)"/>
+  <rect x="420" y="138" width="120" height="44" class="box-d"/>
+  <text x="480.0" y="157.0" class="t12 mid">5V 강압</text>
+  <text x="480.0" y="172.0" class="ts mid">8~10A</text>
+  <text x="420" y="200" class="tmm">PSU_MAX_CURRENT=5000</text>
+  <line x1="540" y1="160" x2="695" y2="160" class="w w-logic dash"/>
+  <circle cx="695" cy="160" r="3.5" class="dot"/>
+  <line x1="695" y1="160" x2="695" y2="107" class="w w-logic dash" marker-end="url(#p-logic)"/>
+  <line x1="695" y1="160" x2="695" y2="213" class="w w-logic dash" marker-end="url(#p-logic)"/>
+  <text x="703" y="136" class="labk l-logic">Pi 5 GPIO 5V</text>
+  <text x="703" y="196" class="labk l-logic">허브 전원 입력</text>
+
+  <!-- drive: three 3S packs (cells + BMS) = XT30 = INA226 -> load -->
+  <text x="40" y="304" class="rail l-drive">구동 · 3S 18650 팩 ×3 · 팩마다 BMS · XT30으로 켜고 끔</text>
+  <rect x="40" y="330" width="190" height="44" class="box"/>
+  <text x="52" y="349" class="t12">팩 A · 3S 18650</text>
+  <text x="52" y="365" class="ts">셀 + BMS(단락·과전류·과방전)</text>
+  <line x1="230" y1="352" x2="260" y2="352" class="w w-drive"/>
+  <rect x="260" y="330" width="90" height="44" class="box"/>
+  <text x="305.0" y="349.0" class="t12 mid">XT30</text>
+  <text x="305.0" y="364.0" class="ts mid">켜고 끔 · 착탈</text>
+  <line x1="350" y1="352" x2="380" y2="352" class="w w-drive"/>
+  <rect x="380" y="330" width="100" height="44" class="box"/>
+  <text x="430.0" y="349.0" class="t12 mid">INA226</text>
+  <text x="430.0" y="364.0" class="ts mid">I2C → Pi 5</text>
+  <line x1="480" y1="352" x2="528" y2="352" class="w w-drive" marker-end="url(#p-drive)"/>
+  <rect x="530" y="330" width="200" height="44" class="box"/>
+  <text x="542" y="349.0" class="t">바퀴 모터 드라이버 A</text>
+  <text x="542" y="365.0" class="ts">PWM·방향은 NUCLEO #2</text>
+  <rect x="40" y="400" width="190" height="44" class="box"/>
+  <text x="52" y="419" class="t12">팩 B · 3S 18650</text>
+  <text x="52" y="435" class="ts">셀 + BMS(단락·과전류·과방전)</text>
+  <line x1="230" y1="422" x2="260" y2="422" class="w w-drive"/>
+  <rect x="260" y="400" width="90" height="44" class="box"/>
+  <text x="305.0" y="419.0" class="t12 mid">XT30</text>
+  <text x="305.0" y="434.0" class="ts mid">켜고 끔 · 착탈</text>
+  <line x1="350" y1="422" x2="380" y2="422" class="w w-drive"/>
+  <rect x="380" y="400" width="100" height="44" class="box"/>
+  <text x="430.0" y="419.0" class="t12 mid">INA226</text>
+  <text x="430.0" y="434.0" class="ts mid">I2C → Pi 5</text>
+  <line x1="480" y1="422" x2="528" y2="422" class="w w-drive" marker-end="url(#p-drive)"/>
+  <rect x="530" y="400" width="200" height="44" class="box"/>
+  <text x="542" y="419.0" class="t">바퀴 모터 드라이버 B</text>
+  <text x="542" y="435.0" class="ts">PWM·방향은 NUCLEO #2</text>
+  <rect x="40" y="470" width="190" height="44" class="box"/>
+  <text x="52" y="489" class="t12">팩 C · 3S 18650</text>
+  <text x="52" y="505" class="ts">셀 + BMS(단락·과전류·과방전)</text>
+  <line x1="230" y1="492" x2="260" y2="492" class="w w-drive"/>
+  <rect x="260" y="470" width="90" height="44" class="box"/>
+  <text x="305.0" y="489.0" class="t12 mid">XT30</text>
+  <text x="305.0" y="504.0" class="ts mid">켜고 끔 · 착탈</text>
+  <line x1="350" y1="492" x2="380" y2="492" class="w w-drive"/>
+  <rect x="380" y="470" width="100" height="44" class="box"/>
+  <text x="430.0" y="489.0" class="t12 mid">INA226</text>
+  <text x="430.0" y="504.0" class="ts mid">I2C → Pi 5</text>
+  <line x1="480" y1="492" x2="528" y2="492" class="w w-drive" marker-end="url(#p-drive)"/>
+  <rect x="530" y="470" width="200" height="44" class="box"/>
+  <text x="542" y="489.0" class="t">서보 어댑터</text>
+  <text x="542" y="505.0" class="ts">9~12.6V · 3S 직결 · 18AWG</text>
+  <line x1="730" y1="492" x2="768" y2="492" class="w w-drive" marker-end="url(#p-drive)"/>
+  <rect x="770" y="470" width="200" height="44" class="box"/>
+  <text x="782" y="489.0" class="t">팔 서보 1~5</text>
+  <text x="782" y="505.0" class="ts">5번 = 주축 · 버스 케이블로 전원</text>
+
+  <!-- star ground -->
+  <rect x="800" y="330" width="290" height="114" class="box"/>
+  <text x="812" y="352" class="t12">별 접지 · 한 점</text>
+  <text x="812" y="372" class="ts">팩 A·B·C −</text>
+  <text x="812" y="390" class="ts">보조배터리 GND(USB 경유)</text>
+  <text x="812" y="408" class="ts">NUCLEO GND</text>
+  <text x="812" y="430" class="ts">모터 전류가 로직 GND를 지나지 않게</text>
+
+  <!-- how it stops: no hardware e-stop (rev D) -->
+  <rect x="40" y="545" width="1050" height="112" class="box-d"/>
+  <text x="56" y="569" class="t">하드웨어 비상정지·퓨즈 없음 (개정 D) · 정지는 세 겹</text>
+  <text x="56" y="592" class="ts">① 자체 보호: NUCLEO #2 명령 타임아웃(200ms) → 바퀴 감속 정지 · 서보 토크 제한·과부하 보호 · 주축은 다회전 스텝 모드라 정한 회전수에서 멈춤</text>
+  <text x="56" y="613" class="ts">② 소프트웨어 정지: 관제 웹 정지 버튼 → 모드 STOP(바퀴 DISABLE · 팔 자세 유지 · 주축 정지). Pi·통신이 살아 있어야 동작</text>
+  <text x="56" y="634" class="ts">③ 최후 수단: 사람이 XT30을 뽑음(그 팩 회로 전체). BMS는 단락·과전류에서 스스로 끊음. 팔 팩은 수납 자세에서 뽑기</text>
+</svg>
+    </div>
+    <figcaption><b>하드웨어 비상정지와 퓨즈는 없습니다(개정 D).</b> 팩 A·B·C(셀 + BMS)는 각각 XT30과 INA226을 거쳐 바퀴 모터 드라이버 A·B와 서보 어댑터(3S 직결)에 갑니다. 켜고 끄기는 XT30 연결·분리이고, 팩 보호는 BMS가 맡습니다. 정지는 MCU·서보 자체 보호, 관제 정지 버튼(모드 <code>STOP</code>), XT30 분리의 세 겹입니다. 로직은 보조배터리의 USB-C PD로 Pi 5(<code>usb_max_current_enable=1</code>), USB-A로 허브에 주고, 전원 시험에서 저전압이 보이면 점선의 PD 트리거 + 5V 강압으로 바꿉니다. 세 팩의 −, 보조배터리 GND, NUCLEO GND는 한 점(별 접지)에서 모읍니다.</figcaption>
+  </figure>
+</section>
+
+<!-- ============ FIGURE 2: SIGNALS ============ -->
+<section id="signals">
+  <h2><small>그림 2</small>신호·통신 배선 (로봇 내부)</h2>
+  <figure>
+    <div class="scroll">
+<svg viewBox="0 0 1120 575" role="img" aria-label="Raspberry Pi 5를 중심으로 손목 카메라·C920·서보 어댑터는 USB 직결, 라이다와 NUCLEO #2는 USB 허브, IMU는 GPIO UART, INA226 세 개는 I2C, 툴 세터는 GPIO 입력(GPIO는 이것 하나)에 연결되고, 서보 버스에는 팔 서보 1~5만 있으며 5번이 드라이버 헤드를 돌리는 주축인 신호 배선도">
+  <defs>
+    <marker id="s-io" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-io"/></marker>
+  </defs>
+
+  <!-- Wi-Fi -->
+  <rect x="440" y="14" width="240" height="36" class="box-d"/>
+  <text x="560" y="37" class="t12 mid">전용 공유기 Wi-Fi → 로봇 밖 통신</text>
+  <line x1="560" y1="50" x2="560" y2="80" class="w w-net dash"/>
+
+  <!-- Pi 5 and its ports -->
+  <rect x="40" y="80" width="1050" height="95" class="box"/>
+  <text x="52" y="97" class="loc">상판</text>
+  <text x="52" y="117" class="t">Raspberry Pi 5 · Ubuntu Server 24.04 · ROS 2 Jazzy</text>
+  <text x="52" y="136" class="ts">드라이버 · 위치 추정/주행 · 버스 드라이버(서보 버스 단독 소유) · 비트 관리자 · 임무 실행 · 안전 감시 · 전원 감시 · MQTT 브리지 · 기록</text>
+  <rect x="61" y="164" width="84" height="22" class="tab"/><text x="103" y="179" class="tm mid">USB2 ②</text>
+  <rect x="178" y="164" width="84" height="22" class="tab"/><text x="220" y="179" class="tm mid">GPIO UART</text>
+  <rect x="290" y="164" width="84" height="22" class="tab"/><text x="332" y="179" class="tm mid">I2C</text>
+  <rect x="402" y="164" width="84" height="22" class="tab"/><text x="444" y="179" class="tm mid">GPIO 입력</text>
+  <rect x="773" y="164" width="84" height="22" class="tab"/><text x="815" y="179" class="tm mid">USB3 ②</text>
+  <rect x="890" y="164" width="84" height="22" class="tab"/><text x="932" y="179" class="tm mid">USB2 ①</text>
+  <rect x="1000" y="164" width="84" height="22" class="tab"/><text x="1042" y="179" class="tm mid">USB3 ①</text>
+
+  <!-- port to device links -->
+  <line x1="103" y1="186" x2="103" y2="255" class="w w-usb"/>
+  <text x="109" y="218" class="lab l-usb">USB 2</text>
+  <line x1="220" y1="186" x2="220" y2="255" class="w w-serial"/>
+  <text x="226" y="218" class="lab l-serial">UART</text>
+  <text x="226" y="232" class="lab l-serial">115,200bps</text>
+  <line x1="332" y1="186" x2="332" y2="255" class="w w-io"/>
+  <text x="338" y="218" class="lab l-io">I2C</text>
+  <text x="338" y="232" class="labk l-io">주소 3개</text>
+  <line x1="444" y1="255" x2="444" y2="189" class="w w-io" marker-end="url(#s-io)"/>
+  <text x="450" y="218" class="labk l-io">풀업 · 눌리면 LOW</text>
+  <line x1="815" y1="186" x2="815" y2="255" class="w w-usb"/>
+  <text x="821" y="218" class="lab l-usb">USB 3</text>
+  <line x1="932" y1="186" x2="932" y2="255" class="w w-usb"/>
+  <text x="938" y="218" class="lab l-usb">USB 2</text>
+  <text x="938" y="232" class="lab l-usb">MJPEG 720p</text>
+  <line x1="1042" y1="186" x2="1042" y2="255" class="w w-usb"/>
+  <text x="1048" y="218" class="lab l-usb">USB 3</text>
+  <text x="1048" y="232" class="labk l-usb">D405 기준</text>
+
+  <!-- row 2 devices -->
+  <rect x="48" y="255" width="110" height="60" class="box"/>
+  <text x="58" y="271" class="loc">상판</text><text x="58" y="289" class="t">서보 어댑터</text><text x="58" y="305" class="ts">USB ↔ TTL 버스</text>
+  <rect x="170" y="255" width="100" height="60" class="box"/>
+  <text x="180" y="271" class="loc">하부</text><text x="180" y="289" class="t">BNO055</text><text x="180" y="305" class="ts">IMU · 자이로 z</text>
+  <rect x="282" y="255" width="100" height="60" class="box"/>
+  <text x="292" y="271" class="loc">하부</text><text x="292" y="289" class="t">INA226 ×3</text><text x="292" y="305" class="ts">팩 A·B·C</text>
+  <rect x="394" y="255" width="100" height="60" class="box"/>
+  <text x="404" y="271" class="loc">상판 · 랙 옆</text><text x="404" y="289" class="t">툴 세터</text><text x="404" y="305" class="ts">마이크로스위치</text>
+  <rect x="760" y="255" width="110" height="60" class="box"/>
+  <text x="770" y="271" class="loc">상판</text><text x="770" y="289" class="t">USB 3.0 허브</text><text x="770" y="305" class="ts">외부 5V 전원</text>
+  <rect x="882" y="255" width="100" height="60" class="box"/>
+  <text x="892" y="271" class="loc">마스트</text><text x="892" y="289" class="t">C920 Pro</text><text x="892" y="305" class="ts">머리 카메라</text>
+  <rect x="994" y="255" width="96" height="60" class="box"/>
+  <text x="1004" y="271" class="loc">4번 링크</text><text x="1004" y="289" class="t">손목 카메라</text><text x="1004" y="305" class="ts">D405 또는 ELP</text>
+
+  <!-- hub bus -->
+  <line x1="815" y1="315" x2="815" y2="350" class="w w-usb"/>
+  <polyline points="700,385 700,350 900,350 900,385" class="w w-usb"/>
+  <circle cx="815" cy="350" r="3.5" class="dot"/>
+  <text x="826" y="343" class="labk l-usb">허브 하위 USB 2</text>
+
+  <!-- row 3 and row 4: hub devices, wheel base -->
+  <rect x="640" y="385" width="120" height="60" class="box"/>
+  <text x="650" y="401" class="loc">상판</text>
+  <text x="650" y="419" class="t">USB-UART</text>
+  <text x="650" y="435" class="ts">3Mbps 지원</text>
+  <rect x="830" y="385" width="140" height="60" class="box"/>
+  <text x="840" y="401" class="loc">하부</text>
+  <text x="840" y="419" class="t">NUCLEO #2 · 차체</text>
+  <text x="840" y="435" class="tm">VCP 921,600bps</text>
+  <line x1="700" y1="445" x2="700" y2="495" class="w w-serial"/>
+  <text x="706" y="465" class="lab l-serial">UART 3.3V</text>
+  <text x="706" y="481" class="lab l-serial">3Mbps</text>
+  <line x1="900" y1="445" x2="900" y2="495" class="w w-io"/>
+  <text x="906" y="465" class="labk l-io">PWM · 엔코더</text>
+  <text x="906" y="481" class="labk l-io">타이머 엔코더 모드</text>
+  <rect x="640" y="495" width="120" height="60" class="box"/>
+  <text x="650" y="511" class="loc">상판 전방 하단</text>
+  <text x="650" y="529" class="t">CygLiDAR D1</text>
+  <text x="650" y="545" class="ts">2D 120° · 3D 2m</text>
+  <rect x="830" y="495" width="140" height="60" class="box"/>
+  <text x="840" y="511" class="loc">하부</text>
+  <text x="840" y="529" class="t">바퀴 구동 ×2</text>
+  <text x="840" y="545" class="ts">모터 드라이버 + 엔코더</text>
+
+  <!-- servo bus: adapter -> arm servos 1..5, joint 5 = spindle -->
+  <polyline points="103,315 103,440 145,440" class="w w-serial"/>
+  <text x="111" y="347" class="lab l-serial">TTL 반이중 1Mbps</text>
+  <text x="111" y="361" class="labk l-serial">데이지 체인 · 전원 3S 직결</text>
+  <line x1="175" y1="440" x2="210" y2="440" class="w w-serial"/>
+  <line x1="240" y1="440" x2="275" y2="440" class="w w-serial"/>
+  <line x1="305" y1="440" x2="340" y2="440" class="w w-serial"/>
+  <line x1="370" y1="440" x2="405" y2="440" class="w w-serial"/>
+  <circle cx="160" cy="440" r="15" class="servo"/><text x="160" y="444" class="tm11 mid">1</text>
+  <circle cx="225" cy="440" r="15" class="servo"/><text x="225" y="444" class="tm11 mid">2</text>
+  <circle cx="290" cy="440" r="15" class="servo"/><text x="290" y="444" class="tm11 mid">3</text>
+  <circle cx="355" cy="440" r="15" class="servo"/><text x="355" y="444" class="tm11 mid">4</text>
+  <circle cx="420" cy="440" r="15" class="servo"/><text x="420" y="444" class="tm11 mid">5</text>
+  <text x="160" y="477" class="ts mid">어깨 회전</text>
+  <text x="225" y="477" class="ts mid">어깨 들기</text>
+  <text x="290" y="477" class="ts mid">팔꿈치</text>
+  <text x="355" y="477" class="ts mid">손목 굽힘</text>
+  <text x="355" y="493" class="ts mid">카메라 고정</text>
+  <text x="420" y="477" class="ts mid">손목 회전</text>
+  <text x="420" y="493" class="ts mid">= 주축</text>
+  <text x="150" y="518" class="loc">팔 · SO-101 서보 5개 · STS3215 · ID 1~5 · 그리퍼 없음</text>
+  <line x1="435" y1="440" x2="465" y2="440" class="link"/>
+  <rect x="465" y="410" width="130" height="60" class="box"/>
+  <text x="475" y="426" class="loc">5번 출력 혼</text>
+  <text x="475" y="444" class="t">드라이버 헤드</text>
+  <text x="475" y="460" class="ts">비트 홀더 · 같은 축</text>
+  <text x="48" y="556" class="ts">팔을 따라 가는 선은 서보 버스와 손목 카메라 USB(4번 링크까지)뿐 · 손목에는 전기 부품이 없음</text>
+</svg>
+    </div>
+    <figcaption><b>Pi 5가 중심이고, 시간이 엄격한 일은 NUCLEO #2와 서보 안에서 끝납니다.</b> 카메라 두 대와 서보 어댑터는 대역폭과 지연 때문에 Pi 5에 직접 꽂고, 라이다와 NUCLEO #2는 외부 전원을 받는 허브로 묶습니다. 서보 버스에는 팔 서보 5개만 있고, 5번 관절이 드라이버 헤드를 돌리는 주축입니다. 손목에는 전기 부품이 없어 팔을 따라 가는 선은 서보 버스와 손목 카메라 USB뿐입니다. GPIO는 툴 세터 입력 하나뿐이고, I2C에는 INA226 3개만 둡니다. 팩 전압은 INA226이 읽으므로 구동 레일 상태 입력(PC817)은 두지 않습니다(개정 D).</figcaption>
+  </figure>
+</section>
+
+<!-- ============ FIGURE 3: EXTERNAL ============ -->
+<section id="external">
+  <h2><small>그림 3</small>로봇 밖 통신 (시연 망)</h2>
+  <figure>
+    <div class="scroll">
+<svg viewBox="0 0 1120 580" role="img" aria-label="전용 공유기를 중심으로 로봇은 무선, 관제 PC와 GPU PC는 유선으로 연결되고, 로봇은 관제 PC와 MQTT·HTTP·시간 동기로, GPU PC와는 조건부 정책 연결로 통신하며, 모형 설비는 USB로 관제 PC의 설비 게이트웨이에 붙고, EC2와 H100은 시연 경로 밖에 있는 외부 통신도">
+  <defs>
+    <marker id="n-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-net"/></marker>
+    <marker id="n-usb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="l-usb"/></marker>
+  </defs>
+
+  <rect x="20" y="20" width="875" height="545" class="zone"/>
+  <text x="34" y="40" class="loc">시연 망 · 전용 공유기 · 5GHz · 인터넷 불필요 · 고정 IP</text>
+  <rect x="915" y="20" width="185" height="545" class="zone2"/>
+  <text x="929" y="40" class="loc">시연 경로 밖</text>
+
+  <!-- robot -->
+  <rect x="30" y="60" width="240" height="352" class="box"/>
+  <text x="42" y="76" class="loc">로봇 · 무선</text>
+  <text x="42" y="94" class="t">Raspberry Pi 5</text>
+  <rect x="44" y="105" width="212" height="30" class="chip"/><text x="54" y="124" class="t12">MQTT 브리지</text><text x="248" y="124" class="tmm" text-anchor="end">mqtt_bridge</text>
+  <rect x="44" y="150" width="212" height="30" class="chip"/><text x="54" y="169" class="t12">근거 이미지 업로드</text><text x="248" y="169" class="tmm" text-anchor="end">HTTP</text>
+  <rect x="44" y="195" width="212" height="30" class="chip"/><text x="54" y="214" class="t12">영상 중계</text><text x="248" y="214" class="tmm" text-anchor="end">web_video_server</text>
+  <rect x="44" y="240" width="212" height="30" class="chip"/><text x="54" y="259" class="t12">시간 동기</text><text x="248" y="259" class="tmm" text-anchor="end">chrony</text>
+  <rect x="44" y="285" width="212" height="30" class="chip"/><text x="54" y="304" class="t12">정책 브리지</text><text x="248" y="304" class="tmm" text-anchor="end">policy_bridge</text>
+  <rect x="44" y="330" width="212" height="30" class="chip"/><text x="54" y="349" class="t12">기록</text><text x="248" y="349" class="tmm" text-anchor="end">rosbag2 MCAP</text>
+  <text x="42" y="381" class="ts">ROS 2 DDS는 로봇 안에만 (LOCALHOST)</text>
+  <text x="42" y="398" class="ts">디버그 때만 foxglove_bridge</text>
+
+  <!-- router -->
+  <rect x="370" y="60" width="80" height="310" class="box"/>
+  <text x="410" y="80" class="t12 mid">전용 공유기</text>
+  <text x="410" y="96" class="ts mid">5GHz</text>
+  <text x="320" y="76" class="loc mid">무선 (Wi-Fi)</text>
+  <text x="515" y="76" class="loc mid">유선</text>
+
+  <!-- control PC -->
+  <rect x="580" y="60" width="300" height="320" class="box"/>
+  <text x="592" y="76" class="loc">관제 PC · 로컬 서버 · 유선</text>
+  <text x="592" y="94" class="t">관제 PC</text>
+  <rect x="594" y="105" width="272" height="30" class="chip"/><text x="604" y="124" class="t12">MQTT 브로커</text><text x="858" y="124" class="ts" text-anchor="end">지시·상태·이벤트·즉시 명령</text>
+  <rect x="594" y="150" width="272" height="30" class="chip"/><text x="604" y="169" class="t12">백엔드 · DB</text><text x="858" y="169" class="ts" text-anchor="end">Spring Boot · 이력·근거</text>
+  <rect x="594" y="195" width="272" height="30" class="chip"/><text x="604" y="214" class="t12">관제 웹</text><text x="858" y="214" class="ts" text-anchor="end">3D 트윈·영상·승인·중단</text>
+  <rect x="594" y="240" width="272" height="30" class="chip"/><text x="604" y="259" class="t12">시간 서버</text><text x="858" y="259" class="tmm" text-anchor="end">chrony</text>
+  <rect x="594" y="285" width="272" height="30" class="chip"/><text x="604" y="304" class="t12">사전 검증</text><text x="858" y="304" class="ts" text-anchor="end">MoveIt 도달성·충돌</text>
+  <rect x="594" y="330" width="272" height="30" class="chip"/><text x="604" y="349" class="t12">설비 게이트웨이</text><text x="858" y="349" class="ts" text-anchor="end">FFT·이상 점수 → MQTT</text>
+
+  <!-- links: robot (wireless, dashed) -> router -> control PC (wired) -->
+  <line x1="258" y1="120" x2="370" y2="120" class="w w-net dash" marker-start="url(#n-net)"/>
+  <line x1="450" y1="120" x2="592" y2="120" class="w w-net" marker-end="url(#n-net)"/>
+  <text x="276" y="113" class="lab l-net">MQTT</text>
+
+  <line x1="256" y1="165" x2="370" y2="165" class="w w-net dash"/>
+  <line x1="450" y1="165" x2="592" y2="165" class="w w-net" marker-end="url(#n-net)"/>
+  <text x="276" y="158" class="labk l-net">HTTP 업로드</text>
+
+  <line x1="256" y1="210" x2="370" y2="210" class="w w-net dash"/>
+  <line x1="450" y1="210" x2="592" y2="210" class="w w-net" marker-end="url(#n-net)"/>
+  <text x="276" y="203" class="lab l-net">HTTP MJPEG</text>
+
+  <line x1="370" y1="255" x2="258" y2="255" class="w w-net dash" marker-end="url(#n-net)"/>
+  <line x1="450" y1="255" x2="594" y2="255" class="w w-net"/>
+  <text x="276" y="248" class="lab l-net">NTP</text>
+
+  <line x1="258" y1="300" x2="370" y2="300" class="w w-net dash" marker-start="url(#n-net)"/>
+  <text x="276" y="293" class="labk l-net">정책 · 조건부</text>
+
+  <!-- router -> GPU PC (wired) -->
+  <line x1="410" y1="370" x2="410" y2="448" class="w w-net" marker-end="url(#n-net)"/>
+  <text x="418" y="400" class="labk l-net">관측 ↔ 동작 묶음 (조건부)</text>
+  <text x="418" y="416" class="labk l-net">sim-01도 같은 MQTT 계약</text>
+
+  <rect x="300" y="450" width="240" height="82" class="box"/>
+  <text x="312" y="466" class="loc">GPU PC · RTX 5080 · 유선</text>
+  <text x="312" y="485" class="t">정책 서버 (조건부)</text>
+  <text x="312" y="502" class="ts">LeRobot 비동기 추론</text>
+  <text x="312" y="518" class="ts">Isaac Sim · LeIsaac · Gazebo</text>
+
+  <!-- model equipment -> control PC (USB) -->
+  <rect x="580" y="450" width="300" height="100" class="box"/>
+  <text x="592" y="466" class="loc">모형 설비 · 시연장 · 체결부 3곳(M4)</text>
+  <text x="592" y="485" class="t">NUCLEO #1</text>
+  <text x="592" y="502" class="ts">NEMA17 리드 스크류 이송축 · 원점 스위치</text>
+  <text x="592" y="518" class="ts">가속도계 ×2(모터 브래킷 · 필로우 블록 B)</text>
+  <text x="592" y="536" class="ts">로봇이 꺼져도 설비 감시는 계속</text>
+  <line x1="800" y1="450" x2="800" y2="362" class="w w-usb" marker-start="url(#n-usb)" marker-end="url(#n-usb)"/>
+  <text x="808" y="403" class="lab l-usb">USB 시리얼 · 7장 프레임</text>
+  <text x="808" y="418" class="labk l-usb">진동 블록 ↑ · 운전 명령 ↓</text>
+
+  <!-- outside demo path -->
+  <rect x="930" y="60" width="155" height="100" class="box-d"/>
+  <text x="942" y="76" class="loc">AWS EC2</text>
+  <text x="942" y="95" class="t">개발·스테이징</text>
+  <text x="942" y="113" class="ts">같은 compose를</text>
+  <text x="942" y="129" class="ts">설정 하나로 전환</text>
+  <rect x="930" y="185" width="155" height="100" class="box-d"/>
+  <text x="942" y="201" class="loc">GPU 서버</text>
+  <text x="942" y="220" class="t">H100</text>
+  <text x="942" y="238" class="ts">큰 모델 학습</text>
+  <text x="942" y="254" class="ts">Cosmos 증강 (조건부)</text>
+  <text x="942" y="320" class="ts">시연 중에는 쓰지 않음</text>
+  <text x="942" y="337" class="ts">데이터·정책은 파일로</text>
+  <text x="942" y="354" class="ts">Isaac Sim은 H100 미지원</text>
+  <text x="942" y="371" class="ts">→ RTX 5080에서 실행</text>
+</svg>
+    </div>
+    <figcaption><b>시연은 전용 공유기 망 안에서 끝납니다.</b> 무선은 로봇만 쓰고 관제 PC와 GPU PC는 유선입니다. 관제 PC가 브로커·백엔드·관제 웹·사전 검증·설비 게이트웨이·시간 서버를 맡는 로컬 서버이고, 모형 설비는 로봇과 상관없이 USB로 관제 PC에 붙어 감시를 계속하고, 정비 전후의 정지·재가동 명령도 같은 USB로 받습니다(개정 E). ROS 2는 로봇 밖으로 내보내지 않고, EC2와 H100은 시연 경로 밖에서 개발과 학습에만 씁니다.</figcaption>
+  </figure>
+</section>
+
+<!-- ============ TABLES ============ -->
+<section id="bits">
+  <h2><small>표</small>비트 랙과 상태 신호</h2>
+  <div class="tables">
+    <div class="tw">
+      <table>
+        <thead><tr><th>비트 ID</th><th>비트</th><th>맞는 볼트</th><th>모형 설비 체결부</th><th>포켓(초기)</th></tr></thead>
+        <tbody>
+          <tr><td class="m">HEX3</td><td>육각 3mm 파워 비트</td><td>M4 렌치볼트(육각 구멍)</td><td>모터 브래킷 → 베이스 (주 이상)</td><td class="m">P1</td></tr>
+          <tr><td class="m">SKT7</td><td>7mm 소켓 비트(너트 세터)</td><td>M4 육각 머리 볼트</td><td>필로우 블록 A → 베이스</td><td class="m">P2</td></tr>
+          <tr><td class="m">PH2</td><td>십자 2번 파워 비트</td><td>M4 십자 볼트</td><td>필로우 블록 B → 베이스 (대조)</td><td class="m">P3</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tw">
+      <table>
+        <thead><tr><th>신호</th><th>연결</th><th>쓰임</th></tr></thead>
+        <tbody>
+          <tr><td style="white-space:nowrap">툴 세터</td><td style="white-space:nowrap">Pi 5 GPIO 입력</td><td>장착 확인(길이)</td></tr>
+          <tr><td style="white-space:nowrap">INA226 ×3</td><td style="white-space:nowrap">Pi 5 I2C</td><td>팩별 전압·전류 (팩 빠짐도 여기서 앎)</td></tr>
+          <tr><td style="white-space:nowrap">정지 버튼</td><td style="white-space:nowrap">관제 웹 → MQTT</td><td>모드 STOP (소프트웨어 정지)</td></tr>
+          <tr><td style="white-space:nowrap">설비 원점 스위치</td><td style="white-space:nowrap">NUCLEO #1 GPIO 입력</td><td>이송 블록 원점 (설비 쪽, 로봇 밖)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="deck">손끝은 드라이버 헤드 하나로 고정하고, 비트만 차체 위 랙(포켓 P1~P3)에서 바꿉니다. 어느 비트인지는 포켓 표로 알고, 장착은 툴 세터로 비트 길이를 재서 확인합니다(손목 카메라는 보조). 손목에 전기 부품이 없어서 5번 관절(주축)이 무한 회전합니다.</p>
+</section>
+
+<section class="pending" id="pending">
+  <h2>먼저 확인한 뒤 배선이 바뀔 수 있는 곳</h2>
+  <ul>
+    <li><b>5번 관절 연속 회전 모드(첫 시험)</b>: 출력물 간섭 없이 360° 넘게 도는지, 다회전 스텝 모드(우선)에서 정위치·토크 한계 동작</li>
+    <li><b>SO-101 가반하중(드라이버 헤드 + 비트)</b>: 손목 카메라(D405 또는 ELP)</li>
+    <li><b>보조배터리 전원 시험</b>: 저전압·USB 전류 제한이 보이면 PD 트리거(20V) + 5V 강압(8~10A)으로 바꾸고 <code>PSU_MAX_CURRENT=5000</code></li>
+    <li><b>바퀴 모터 스톨 전류</b>: BMS 연속 전류(20A)로 충분한지</li>
+    <li><b>서보 어댑터</b>: 팔 키트에 포함됐는지, 입력 9~12.6V(3S 직결)가 맞는지</li>
+    <li><b>엔코더 신호 전압</b>: 5V면 A/B 실험 때 Pi GPIO(3.3V 전용) 쪽에 레벨 변환 필요</li>
+    <li><b>스텝 드라이버 모델</b>: STEP/DIR/EN 입력 전압, 전원 전압(12V 또는 24V), 마이크로스텝 설정 방법</li>
+    <li><b>리드 스크류 리드·이송 블록 가이드</b>: 리드(2mm 또는 8mm)와 길이로 스트로크(등속 구간)가 정해지고, 가이드가 없으면 회전 막는 면을 따로 만듦. 원점 스위치 자리는 모터 쪽 이송 끝 베이스</li>
+    <li><b>ST-LINK 가상 COM 속도</b>: 921,600bps가 불안정하면 460,800bps로 낮추고 설비 가속도 샘플링 여유를 다시 계산</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

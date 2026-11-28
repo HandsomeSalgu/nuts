@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<!--
+  모바일 매니퓰레이터 전체 모델: 2륜 차체(실물 CAD 형상, base.xacro) + SO-ARM101 팔 + 도구 거치대(상판 뒤쪽)
+  Gazebo 플러그인은 robot_gazebo/urdf/robot.gazebo.urdf.xacro가 덧붙인다.
+  인자
+    ee:=so101_toolchanger  엔드이펙터 (urdf/ee/<이름>.xacro 8장). 실물 = 툴체인저(서보 5개,
+                       5번 롤 혼에 결합부). so101_gripper 는 SO-101 기본 그리퍼(6번 서보 포함)
+    tool:=phillips_ph2  툴체인저 끝 공구 (ee/so101_toolchanger.xacro 가 받는다). PH2 십자 비트(기본, 머리 끝에서
+                       58 mm, 작업점 = 비트 끝, 혼에서 132.1 mm) 또는 hex_socket_8mm (8 mm 소켓, 작업점 116.1 mm)
+    arm_x:=-0.01396  팔 장착 위치 (deck_link 기준 앞쪽 거리 [m], 음수 = 구동축 뒤). 팔 베이스 메쉬를
+                     차체 CAD 부품에 정합한 값
+    lidar_x:=0.1425  LiDAR 스캔 중심의 앞쪽 거리 (base_link 기준 [m], CAD 위치)
+    lidar_h:=0.1535  LiDAR 스캔 평면 높이 (바닥 기준 [m], CAD 위치: base_link 위 0.11975)
+    wrist_cam_mount_xyz, wrist_cam_mount_rpy  손목 카메라 마운트를 wrist_link 에 붙이는 자세 [m, rad].
+      카메라는 마운트에 고정이라 따라온다 (urdf/sensors.xacro wrist_camera).
+      HW 조립 STL("SO101 Assembly.stl", 11/02 받음)에 부품 STL 을 정합해 구한 값:
+      wrist_roll_pitch 메쉬 RMS 0.19 mm, 마운트 0.37 mm, D405 0.15 mm. 원판은 4번 서보 혼 쪽 손목 면(z = -9 mm)에 붙는다.
+    spindle_turns:=0  0 보다 크면 5번(wrist_roll, 렌치) 범위를 ±이 바퀴 수로 넓힌다. 0 이면 SO-101 원래 범위.
+      실물 조종 구성(robot_moveit_config/config/mobile_manipulator_real.urdf.xacro)은 20, 시뮬·모의 모델
+      (mobile_manipulator.urdf.xacro)은 1 (so101_arm.xacro)
+-->
+<robot name="mobile_manipulator" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="ee" default="so101_toolchanger" />
+  <xacro:arg name="arm_x" default="-0.01396" />
+  <xacro:arg name="lidar_x" default="0.1425" />
+  <xacro:arg name="lidar_h" default="0.1535" />
+  <xacro:arg name="wrist_cam_mount_xyz" default="0 0 -0.009" />
+  <xacro:arg name="wrist_cam_mount_rpy" default="0 -1.5708 0" />
+  <xacro:arg name="spindle_turns" default="0" />
+
+  <xacro:include filename="$(find robot_description)/urdf/base.xacro" />
+  <xacro:include filename="$(find robot_description)/urdf/so101_arm.xacro" />
+  <xacro:include filename="$(find robot_description)/urdf/ee/$(arg ee).xacro" />
+  <xacro:include filename="$(find robot_description)/urdf/tool_rack.xacro" />
+  <xacro:include filename="$(find robot_description)/urdf/sensors.xacro" />
+
+  <xacro:mobile_base />
+  <xacro:tool_rack parent="deck_link" />
+
+  <!-- base_link는 바닥에서 바퀴 반지름(base.xacro base_wheel_radius) 위 -->
+  <xacro:lidar parent="base_link">
+    <origin xyz="$(arg lidar_x) 0 ${$(arg lidar_h) - base_wheel_radius}" rpy="0 0 0" />
+  </xacro:lidar>
+
+  <!-- 6번 서보는 기본 그리퍼일 때만 (우리 팔은 서보 5개, 툴체인저는 5번 롤 출력에 결합부) -->
+  <xacro:so101_arm parent="deck_link" gripper_motor="${'$(arg ee)' == 'so101_gripper'}"
+      spindle_turns="$(arg spindle_turns)">
+    <origin xyz="$(arg arm_x) 0 0" rpy="0 0 0" />
+  </xacro:so101_arm>
+  <xacro:call macro="ee_$(arg ee)" parent="ee_mount_link" />
+
+  <xacro:wrist_camera parent="wrist_link">
+    <origin xyz="$(arg wrist_cam_mount_xyz)" rpy="$(arg wrist_cam_mount_rpy)" />
+  </xacro:wrist_camera>
+</robot>

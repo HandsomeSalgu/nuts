@@ -1,0 +1,17 @@
+# 팔 IK
+# SO-101 팔은 관절 5개라 임의의 위치+자세(6자유도)를 다 맞출 수 없다.
+# KDL은 자세까지 정확히 맞춰야 해서 실패가 잦으므로 pick_ik를 쓴다.
+# 도달성 판정(-129)은 위치 오차·자세 오차를 따로 보고 판단한다.
+arm:
+  kinematics_solver: pick_ik/PickIkPlugin
+  # 0.05 s는 터보 부스트를 끈 노트북에서 IK 7/200 실패 (10/28). 0.2 s에서 200/200
+  kinematics_solver_timeout: 0.2
+  kinematics_solver_attempts: 3
+  mode: global
+  position_scale: 1.0
+  rotation_scale: 0.5
+  position_threshold: 0.001   # [m]
+  orientation_threshold: 0.01 # [rad]
+  cost_threshold: 0.001
+  minimal_displacement_weight: 0.0
+  gd_step_size: 0.0001

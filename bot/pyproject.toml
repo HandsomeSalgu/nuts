@@ -1,0 +1,29 @@
+[project]
+name = "a201-bot"
+version = "0.1.0"
+description = "수정 요청 봇 (Docs/spec/fix-request-bot.md)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+    "httpx>=0.28.1",
+    "redis>=8.1.0",
+    "psycopg[binary]>=3.3.6",
+    "pgvector>=0.5.1",
+    "sqlalchemy>=2.1.6",
+    "alembic>=1.20.1",
+    "pyyaml>=6.0.3",
+    "fastembed>=0.9.1",
+    "anthropic>=2.7.0",
+    "langgraph>=1.2.20",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

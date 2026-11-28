@@ -1,0 +1,18 @@
+# 차체 브리지 설정. launch/base.launch.py 가 쓴다. 노드 설명은 mm_drivers README 'base_bridge'.
+base_bridge:
+  ros__parameters:
+    port: /dev/base_mcu
+    # 바퀴 값: CAD (sim/mm_base_export, 11/13). 실측 보정(README '오도메트리 보정') 뒤 고친다
+    wheel_radius: 0.03375      # [m]
+    wheel_separation: 0.247    # [m]
+    counts_per_rev: 1320       # 11 펄스 × 4체배 × 1:30 (손으로 10바퀴 돌려 확인)
+    max_wheel_speed: 15.0      # [rad/s] ≈ 0.5 m/s
+    cmd_timeout: 0.5           # [s] /cmd_vel 이 이만큼 없으면 0 을 보낸다
+    publish_tf: true           # IMU·EKF 없음 (-50): odom → base_footprint 를 브리지가 낸다
+    # 펌웨어 설정 (BASE_CONFIG). 적지 않은 값은 보내지 않아 펌웨어 기본값을 쓴다.
+    # 첫 구동(base-wiring.md 10장)에서 정한 값을 여기에 적는다: mcu.motor_sign_l·r, mcu.enc_sign_l·r, mcu.kp·ki ...
+    mcu:
+      cmd_timeout: 0.2         # [s] 하드웨어 문서 6-2 ①
+      counts_per_rev: 1320.0   # 위 counts_per_rev 와 같게 (펌웨어 속도 루프가 쓴다)
+      motor_sign_l: -1.0       # 11/17 첫 구동: 왼쪽 모터가 명령과 거꾸로 돌았다 (ENCODER_L 보호가 걸림)
+      enc_sign_r: -1.0         # 11/17 첫 구동: 오른쪽 엔코더가 거꾸로 셌다 (손으로 앞으로 굴려 확인)

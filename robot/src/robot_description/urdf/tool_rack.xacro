@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<!--
+  차체 탑재 도구 거치대 (임시 프리미티브 L0 설계 전 임의값)
+  상판 뒤쪽에 두고, 도구를 세워 두는 슬롯 2개를 프레임으로 표시한다.
+  프레임: ee_rack_link(거치대 윗면 중심), ee_slot_<n>_link(도구 놓는 위치)
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="tool_rack" params="parent x:=-0.10 size_x:=0.09 size_y:=0.18 height:=0.06
+                                        slot_y:=0.045 mass:=0.15">
+    <link name="ee_rack_body_link">
+      <xacro:box_inertial m="${mass}" x="${size_x}" y="${size_y}" z="${height}">
+        <origin xyz="0 0 ${height / 2}" rpy="0 0 0" />
+      </xacro:box_inertial>
+      <visual>
+        <origin xyz="0 0 ${height / 2}" rpy="0 0 0" />
+        <geometry>
+          <box size="${size_x} ${size_y} ${height}" />
+        </geometry>
+        <material name="rack_blue">
+          <color rgba="0.20 0.40 0.75 1.0" />
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${height / 2}" rpy="0 0 0" />
+        <geometry>
+          <box size="${size_x} ${size_y} ${height}" />
+        </geometry>
+      </collision>
+    </link>
+    <joint name="ee_rack_mount_joint" type="fixed">
+      <parent link="${parent}" />
+      <child link="ee_rack_body_link" />
+      <origin xyz="${x} 0 0" rpy="0 0 0" />
+    </joint>
+
+    <link name="ee_rack_link" />
+    <joint name="ee_rack_joint" type="fixed">
+      <parent link="ee_rack_body_link" />
+      <child link="ee_rack_link" />
+      <origin xyz="0 0 ${height}" rpy="0 0 0" />
+    </joint>
+
+    <xacro:macro name="rack_slot" params="n y">
+      <link name="ee_slot_${n}_link" />
+      <joint name="ee_slot_${n}_joint" type="fixed">
+        <parent link="ee_rack_link" />
+        <child link="ee_slot_${n}_link" />
+        <origin xyz="0 ${y} 0" rpy="0 0 0" />
+      </joint>
+    </xacro:macro>
+    <xacro:rack_slot n="1" y="${slot_y}" />
+    <xacro:rack_slot n="2" y="${-slot_y}" />
+  </xacro:macro>
+</robot>

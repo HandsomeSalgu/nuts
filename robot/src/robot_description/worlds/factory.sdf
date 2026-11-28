@@ -1,0 +1,140 @@
+<?xml version="1.0" ?>
+<!--
+  임시 공장 월드. 모든 치수·배치는 임의값이며 모형 설비,
+  도구 손잡이, 거치대 설계가 나오면 교체한다.
+
+  - 작업 구역 4 x 4 m, 낮은 벽 (높이 0.3 m)
+  - 차체 LiDAR 스캔 평면(바닥 0.15 m)에 벽과 설비 본체(높이 0.2 m)가 걸린다
+  - 설비 3대 (앞면이 원점 쪽 -x): station_1 볼트, station_2 시연 모형 설비, station_3 스위치
+    station_2 만 실물 조립 모델 치수이고, 180° 돌려 놓아 끝 지지대가 -x 쪽이다.
+    Isaac 은 그 본체 링크를 a201:usd(사용자 정의 요소, Gazebo 는 무시)의 USD 로 그린다
+    링크: station_<id>_link(본체), _target_link(체결 대상, 링크 +x 가 공구 접근 방향), _marker_link(보정 마커 자리), _vibration_sensor_link
+  - 노란 바닥 표시: 설비별 정차 구역 (설비 앞면에서 0.35 m. station_2 는 체결 볼트가 있는 y 0 에 맞추고 설비 1 cm 앞에서 끝난다)
+  - 도구 2개는 로봇을 원점에 스폰한다는 전제로 차체 거치대 슬롯 위에 둔다 (screwdriver: 슬롯 1, torque_wrench: 슬롯 2)
+  - 충돌 형상은 모두 프리미티브 (L0/L1), 물리 간격 2ms
+-->
+<sdf version="1.9" xmlns:a201="https://example.com/mm-factory">
+  <world name="factory">
+    <physics name="2ms" type="ignored">
+      <max_step_size>0.002</max_step_size>
+      <real_time_update_rate>500</real_time_update_rate>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact" />
+    <!-- 차체 LiDAR(gpu_lidar)용. 화면 없이 실행할 때는 headless 렌더링이 필요하다 -->
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry></collision>
+        <visual name="visual"><geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry><material><ambient>0.7 0.7 0.7 1</ambient><diffuse>0.7 0.7 0.7 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link>
+    </model>
+
+    <model name="walls"><static>true</static><link name="link"><visual name="wall_north_visual"><pose>0.5 2.0 0.15 0 0 0</pose><geometry><box><size>4.0 0.05 0.3</size></box></geometry><material><ambient>0.9 0.75 0.1 1</ambient><diffuse>0.9 0.75 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="wall_north_collision"><pose>0.5 2.0 0.15 0 0 0</pose><geometry><box><size>4.0 0.05 0.3</size></box></geometry></collision><visual name="wall_south_visual"><pose>0.5 -2.0 0.15 0 0 0</pose><geometry><box><size>4.0 0.05 0.3</size></box></geometry><material><ambient>0.9 0.75 0.1 1</ambient><diffuse>0.9 0.75 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="wall_south_collision"><pose>0.5 -2.0 0.15 0 0 0</pose><geometry><box><size>4.0 0.05 0.3</size></box></geometry></collision><visual name="wall_east_visual"><pose>2.5 0.0 0.15 0 0 0</pose><geometry><box><size>0.05 4.0 0.3</size></box></geometry><material><ambient>0.9 0.75 0.1 1</ambient><diffuse>0.9 0.75 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="wall_east_collision"><pose>2.5 0.0 0.15 0 0 0</pose><geometry><box><size>0.05 4.0 0.3</size></box></geometry></collision><visual name="wall_west_visual"><pose>-1.5 0.0 0.15 0 0 0</pose><geometry><box><size>0.05 4.0 0.3</size></box></geometry><material><ambient>0.9 0.75 0.1 1</ambient><diffuse>0.9 0.75 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="wall_west_collision"><pose>-1.5 0.0 0.15 0 0 0</pose><geometry><box><size>0.05 4.0 0.3</size></box></geometry></collision></link></model>
+
+    <model name="station_1">
+      <static>true</static>
+      <pose>1.5 1.0 0 0 0 0</pose>
+      <link name="station_1_link">
+        <visual name="body_visual"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry><material><ambient>0.5 0.52 0.55 1</ambient><diffuse>0.5 0.52 0.55 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="body_collision"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry></collision>
+      </link>
+      <link name="station_1_target_link">
+        <pose>0 0 0 0 0 0</pose>
+        <visual name="bolt_head_visual"><pose>-0.128 0 0.15 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.008</radius><length>0.006</length></cylinder></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="bolt_head_collision"><pose>-0.128 0 0.15 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.008</radius><length>0.006</length></cylinder></geometry></collision>
+      </link>
+      <link name="station_1_marker_link">
+        <visual name="marker_visual"><pose>-0.1255 0 0.195 0 0 0</pose><geometry><box><size>0.001 0.05 0.05</size></box></geometry><material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link>
+      <link name="station_1_vibration_sensor_link">
+        <visual name="imu_visual"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry><material><ambient>0.1 0.4 0.2 1</ambient><diffuse>0.1 0.4 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="imu_collision"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="station_1_stop_zone">
+      <static>true</static>
+      <pose>1.025 1.0 0.0005 0 0 0</pose>
+      <link name="link"><visual name="zone_visual"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.4 0.001</size></box></geometry><material><ambient>0.95 0.85 0.3 1</ambient><diffuse>0.95 0.85 0.3 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link>
+    </model>
+    <!-- station_2: 시연 모형 설비 (리드 스크류 직선 이송 장치, 조립 모델 2026-11-16).
+         설비 좌표: 바닥판 아랫면 중심이 원점, 모터 쪽 끝이 -x. 623.6 x 200 x 155.6 mm, 바닥에 둔다.
+         월드에는 z 축으로 180° 돌려 놓아 끝 지지대(+x 쪽)가 로봇을 본다.
+         충돌 형상은 조립 모델에서 잰 상자·원기둥이다 (link 마다 visual 이 같은 형상으로 하나씩, Gazebo·RViz 용).
+         Isaac 은 station_2_link 를 a201:usd 의 USD(같은 조립 모델을 설비 좌표 m 로 돌린 것)로,
+         볼트를 bolt_m4_pan_ph2.usdc(십자 홈 냄비머리 근사 모델)로 그리고,
+         마커·센서는 visual 프리미티브로 그린다.
+         체결 대상: 끝 지지대 꼭대기 누름판의 볼트 하나 (M4 냄비머리 십자 볼트 가정, 머리 윗면이 바닥에서
+         147.1 mm). 볼트 구멍(Ø4.5)은 지지대 옆 너트 홈의 M4 너트로 이어진다.
+         체결 대상 링크의 +x 가 접근 방향이라, 링크를 y 축으로 90° 돌려 공구가 위에서 아래로 들어가게 했다.
+         볼트가 y 0, 시연 정차 위치(0.925)에서 0.21 m 앞에 오도록 설비를 놓았다 -->
+    <model name="station_2">
+      <static>true</static>
+      <pose>1.4258 -0.014 0.0 0 0 3.141592653589793</pose>
+      <link name="station_2_link">
+        <a201:usd uri="../meshes/visual/equipment/demo_equipment.usdz" />
+        <visual name="base_plate_visual"><pose>0.00000 0.00000 0.00500 0 0 0</pose><geometry><box><size>0.62360 0.20000 0.01000</size></box></geometry><material><ambient>0.8 0.8 0.78 1</ambient><diffuse>0.8 0.8 0.78 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="base_plate_collision"><pose>0.00000 0.00000 0.00500 0 0 0</pose><geometry><box><size>0.62360 0.20000 0.01000</size></box></geometry></collision><visual name="motor_support_flange_visual"><pose>-0.26295 0.03100 0.01250 0 0 0</pose><geometry><box><size>0.08250 0.12200 0.00500</size></box></geometry><material><ambient>0.88 0.88 0.84 1</ambient><diffuse>0.88 0.88 0.84 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="motor_support_flange_collision"><pose>-0.26295 0.03100 0.01250 0 0 0</pose><geometry><box><size>0.08250 0.12200 0.00500</size></box></geometry></collision><visual name="motor_support_visual"><pose>-0.25545 0.03080 0.05900 0 0 0</pose><geometry><box><size>0.09750 0.05700 0.08800</size></box></geometry><material><ambient>0.88 0.88 0.84 1</ambient><diffuse>0.88 0.88 0.84 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="motor_support_collision"><pose>-0.25545 0.03080 0.05900 0 0 0</pose><geometry><box><size>0.09750 0.05700 0.08800</size></box></geometry></collision><visual name="motor_bracket_base_visual"><pose>-0.28805 0.03080 0.10480 0 0 0</pose><geometry><box><size>0.04750 0.05000 0.00360</size></box></geometry><material><ambient>0.68 0.7 0.73 1</ambient><diffuse>0.68 0.7 0.73 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="motor_bracket_base_collision"><pose>-0.28805 0.03080 0.10480 0 0 0</pose><geometry><box><size>0.04750 0.05000 0.00360</size></box></geometry></collision><visual name="motor_bracket_plate_visual"><pose>-0.26280 0.03080 0.12725 0 0 0</pose><geometry><box><size>0.00300 0.05000 0.04850</size></box></geometry><material><ambient>0.68 0.7 0.73 1</ambient><diffuse>0.68 0.7 0.73 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="motor_bracket_plate_collision"><pose>-0.26280 0.03080 0.12725 0 0 0</pose><geometry><box><size>0.00300 0.05000 0.04850</size></box></geometry></collision><visual name="motor_visual"><pose>-0.28365 0.03080 0.13050 0 0 0</pose><geometry><box><size>0.03870 0.04220 0.04220</size></box></geometry><material><ambient>0.18 0.18 0.2 1</ambient><diffuse>0.18 0.18 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="motor_collision"><pose>-0.28365 0.03080 0.13050 0 0 0</pose><geometry><box><size>0.03870 0.04220 0.04220</size></box></geometry></collision><visual name="motor_connector_visual"><pose>-0.29670 0.03080 0.15360 0 0 0</pose><geometry><box><size>0.00540 0.01640 0.00400</size></box></geometry><material><ambient>0.18 0.18 0.2 1</ambient><diffuse>0.18 0.18 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="motor_connector_collision"><pose>-0.29670 0.03080 0.15360 0 0 0</pose><geometry><box><size>0.00540 0.01640 0.00400</size></box></geometry></collision><visual name="coupling_visual"><pose>-0.23800 0.03080 0.13050 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00940</radius><length>0.02500</length></cylinder></geometry><material><ambient>0.68 0.7 0.73 1</ambient><diffuse>0.68 0.7 0.73 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="coupling_collision"><pose>-0.23800 0.03080 0.13050 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00940</radius><length>0.02500</length></cylinder></geometry></collision><visual name="rod_holder_motor_visual"><pose>-0.20920 0.03085 0.11800 0 0 0</pose><geometry><box><size>0.02500 0.08210 0.07000</size></box></geometry><material><ambient>0.88 0.88 0.84 1</ambient><diffuse>0.88 0.88 0.84 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="rod_holder_motor_collision"><pose>-0.20920 0.03085 0.11800 0 0 0</pose><geometry><box><size>0.02500 0.08210 0.07000</size></box></geometry></collision><visual name="guide_rod_a_visual"><pose>0.04330 0.00470 0.13050 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00400</radius><length>0.50000</length></cylinder></geometry><material><ambient>0.68 0.7 0.73 1</ambient><diffuse>0.68 0.7 0.73 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="guide_rod_a_collision"><pose>0.04330 0.00470 0.13050 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00400</radius><length>0.50000</length></cylinder></geometry></collision><visual name="guide_rod_b_visual"><pose>0.04330 0.05700 0.13050 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00400</radius><length>0.50000</length></cylinder></geometry><material><ambient>0.68 0.7 0.73 1</ambient><diffuse>0.68 0.7 0.73 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="guide_rod_b_collision"><pose>0.04330 0.05700 0.13050 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00400</radius><length>0.50000</length></cylinder></geometry></collision><visual name="lead_screw_visual"><pose>0.00850 0.03080 0.13050 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00400</radius><length>0.50000</length></cylinder></geometry><material><ambient>0.68 0.7 0.73 1</ambient><diffuse>0.68 0.7 0.73 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="lead_screw_collision"><pose>0.00850 0.03080 0.13050 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00400</radius><length>0.50000</length></cylinder></geometry></collision><visual name="carriage_visual"><pose>0.01725 0.03050 0.12840 0 0 0</pose><geometry><box><size>0.04350 0.03400 0.03000</size></box></geometry><material><ambient>0.88 0.88 0.84 1</ambient><diffuse>0.88 0.88 0.84 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="carriage_collision"><pose>0.01725 0.03050 0.12840 0 0 0</pose><geometry><box><size>0.04350 0.03400 0.03000</size></box></geometry></collision><visual name="scanner_bracket_visual"><pose>0.02400 -0.01250 0.09970 0 0 0</pose><geometry><box><size>0.03000 0.15900 0.07800</size></box></geometry><material><ambient>0.88 0.88 0.84 1</ambient><diffuse>0.88 0.88 0.84 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="scanner_bracket_collision"><pose>0.02400 -0.01250 0.09970 0 0 0</pose><geometry><box><size>0.03000 0.15900 0.07800</size></box></geometry></collision><visual name="carriage_stopper_visual"><pose>0.02410 -0.07900 0.01500 0 0 0</pose><geometry><box><size>0.02000 0.02600 0.01000</size></box></geometry><material><ambient>0.8 0.8 0.78 1</ambient><diffuse>0.8 0.8 0.78 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="carriage_stopper_collision"><pose>0.02410 -0.07900 0.01500 0 0 0</pose><geometry><box><size>0.02000 0.02600 0.01000</size></box></geometry></collision><visual name="end_support_visual"><pose>0.28580 0.03100 0.07025 0 0 0</pose><geometry><box><size>0.05200 0.13800 0.12050</size></box></geometry><material><ambient>0.88 0.88 0.84 1</ambient><diffuse>0.88 0.88 0.84 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="end_support_collision"><pose>0.28580 0.03100 0.07025 0 0 0</pose><geometry><box><size>0.05200 0.13800 0.12050</size></box></geometry></collision><visual name="end_rod_holder_visual"><pose>0.26330 0.03085 0.13550 0 0 0</pose><geometry><box><size>0.07000 0.07230 0.03000</size></box></geometry><material><ambient>0.88 0.88 0.84 1</ambient><diffuse>0.88 0.88 0.84 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="end_rod_holder_collision"><pose>0.26330 0.03085 0.13550 0 0 0</pose><geometry><box><size>0.07000 0.07230 0.03000</size></box></geometry></collision><visual name="end_clamp_bar_visual"><pose>0.29080 0.03100 0.13750 0 0 0</pose><geometry><box><size>0.01500 0.10200 0.01300</size></box></geometry><material><ambient>0.88 0.88 0.84 1</ambient><diffuse>0.88 0.88 0.84 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="end_clamp_bar_collision"><pose>0.29080 0.03100 0.13750 0 0 0</pose><geometry><box><size>0.01500 0.10200 0.01300</size></box></geometry></collision><visual name="product_1_visual"><pose>-0.08320 -0.03400 0.01550 0 0 0</pose><geometry><box><size>0.03000 0.03000 0.01500</size></box></geometry><material><ambient>0.3 0.5 0.8 1</ambient><diffuse>0.3 0.5 0.8 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="product_1_collision"><pose>-0.08320 -0.03400 0.01550 0 0 0</pose><geometry><box><size>0.03000 0.03000 0.01500</size></box></geometry></collision><visual name="product_2_visual"><pose>-0.00320 -0.03400 0.01550 0 0 0</pose><geometry><box><size>0.03000 0.03000 0.01500</size></box></geometry><material><ambient>0.3 0.5 0.8 1</ambient><diffuse>0.3 0.5 0.8 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="product_2_collision"><pose>-0.00320 -0.03400 0.01550 0 0 0</pose><geometry><box><size>0.03000 0.03000 0.01500</size></box></geometry></collision><visual name="product_3_visual"><pose>0.07680 -0.03400 0.01550 0 0 0</pose><geometry><box><size>0.03000 0.03000 0.01500</size></box></geometry><material><ambient>0.3 0.5 0.8 1</ambient><diffuse>0.3 0.5 0.8 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="product_3_collision"><pose>0.07680 -0.03400 0.01550 0 0 0</pose><geometry><box><size>0.03000 0.03000 0.01500</size></box></geometry></collision><visual name="product_4_visual"><pose>0.15680 -0.03400 0.01550 0 0 0</pose><geometry><box><size>0.03000 0.03000 0.01500</size></box></geometry><material><ambient>0.3 0.5 0.8 1</ambient><diffuse>0.3 0.5 0.8 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="product_4_collision"><pose>0.15680 -0.03400 0.01550 0 0 0</pose><geometry><box><size>0.03000 0.03000 0.01500</size></box></geometry></collision>
+      </link>
+      <link name="station_2_target_link">
+        <pose>0.29080 -0.01400 0.14555 0 1.5707963267948966 0</pose><a201:usd uri="../meshes/visual/equipment/bolt_m4_pan_ph2.usdc" />
+        <visual name="screw_head_visual"><pose>0.00000 0.00000 0.00000 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00400</radius><length>0.00310</length></cylinder></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="screw_head_collision"><pose>0.00000 0.00000 0.00000 0 1.5707963267948966 0</pose><geometry><cylinder><radius>0.00400</radius><length>0.00310</length></cylinder></geometry></collision>
+      </link>
+      <link name="station_2_marker_link">
+        <visual name="marker_visual"><pose>0.29880 0.03100 0.07000 0 0 0</pose><geometry><box><size>0.00100 0.05000 0.05000</size></box></geometry><material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link>
+      <link name="station_2_vibration_sensor_link">
+        <visual name="imu_visual"><pose>-0.25980 0.03080 0.14500 0 0 0</pose><geometry><box><size>0.00300 0.02000 0.01500</size></box></geometry><material><ambient>0.1 0.4 0.2 1</ambient><diffuse>0.1 0.4 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="imu_collision"><pose>-0.25980 0.03080 0.14500 0 0 0</pose><geometry><box><size>0.00300 0.02000 0.01500</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="station_2_stop_zone">
+      <static>true</static>
+      <pose>0.904 0.0 0.0005 0 0 0</pose>
+      <link name="link"><visual name="zone_visual"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.4 0.001</size></box></geometry><material><ambient>0.95 0.85 0.3 1</ambient><diffuse>0.95 0.85 0.3 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link>
+    </model>
+    <model name="station_3">
+      <static>true</static>
+      <pose>1.5 -1.0 0 0 0 0</pose>
+      <link name="station_3_link">
+        <visual name="body_visual"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry><material><ambient>0.5 0.52 0.55 1</ambient><diffuse>0.5 0.52 0.55 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="body_collision"><pose>0 0 0.1 0 0 0</pose><geometry><box><size>0.25 0.3 0.2</size></box></geometry></collision>
+      </link>
+      <link name="station_3_target_link">
+        <pose>0 0 0 0 0 0</pose>
+        <visual name="switch_base_visual"><pose>-0.128 0 0.15 0 0 0</pose><geometry><box><size>0.006 0.03 0.04</size></box></geometry><material><ambient>0.15 0.15 0.15 1</ambient><diffuse>0.15 0.15 0.15 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="switch_base_collision"><pose>-0.128 0 0.15 0 0 0</pose><geometry><box><size>0.006 0.03 0.04</size></box></geometry></collision><visual name="switch_lever_visual"><pose>-0.14100000000000001 0 0.154 0 -0.35 0</pose><geometry><box><size>0.025 0.008 0.008</size></box></geometry><material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="switch_lever_collision"><pose>-0.14100000000000001 0 0.154 0 -0.35 0</pose><geometry><box><size>0.025 0.008 0.008</size></box></geometry></collision>
+      </link>
+      <link name="station_3_marker_link">
+        <visual name="marker_visual"><pose>-0.1255 0 0.195 0 0 0</pose><geometry><box><size>0.001 0.05 0.05</size></box></geometry><material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      </link>
+      <link name="station_3_vibration_sensor_link">
+        <visual name="imu_visual"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry><material><ambient>0.1 0.4 0.2 1</ambient><diffuse>0.1 0.4 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="imu_collision"><pose>0 0 0.20500000000000002 0 0 0</pose><geometry><box><size>0.02 0.02 0.01</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="station_3_stop_zone">
+      <static>true</static>
+      <pose>1.025 -1.0 0.0005 0 0 0</pose>
+      <link name="link"><visual name="zone_visual"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.4 0.001</size></box></geometry><material><ambient>0.95 0.85 0.3 1</ambient><diffuse>0.95 0.85 0.3 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual></link>
+    </model>
+
+    <model name="screwdriver">
+      <pose>-0.1 0.045 0.16999999999999998 0 0 0</pose>
+      <link name="screwdriver_link"><inertial><mass>0.05</mass><inertia><ixx>7.222e-05</ixx><iyy>7.222e-05</iyy><izz>3.600e-06</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial><visual name="handle_visual"><pose>0 0 0.035 0 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.07</length></cylinder></geometry><material><ambient>0.85 0.2 0.2 1</ambient><diffuse>0.85 0.2 0.2 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="handle_collision"><pose>0 0 0.035 0 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.07</length></cylinder></geometry></collision><visual name="shaft_visual"><pose>0 0 0.10 0 0 0</pose><geometry><cylinder><radius>0.003</radius><length>0.06</length></cylinder></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="shaft_collision"><pose>0 0 0.10 0 0 0</pose><geometry><cylinder><radius>0.003</radius><length>0.06</length></cylinder></geometry></collision></link>
+    </model>
+
+    <model name="torque_wrench">
+      <pose>-0.1 -0.045 0.16999999999999998 0 0 0</pose>
+      <link name="torque_wrench_link"><inertial><mass>0.07</mass><inertia><ixx>6.358e-05</ixx><iyy>6.358e-05</iyy><izz>1.050e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial><visual name="handle_visual"><pose>0 0 0.04 0 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.08</length></cylinder></geometry><material><ambient>0.2 0.2 0.8 1</ambient><diffuse>0.2 0.2 0.8 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="handle_collision"><pose>0 0 0.04 0 0 0</pose><geometry><cylinder><radius>0.012</radius><length>0.08</length></cylinder></geometry></collision><visual name="head_visual"><pose>0 0 0.09 0 0 0</pose><geometry><box><size>0.03 0.03 0.02</size></box></geometry><material><ambient>0.6 0.6 0.65 1</ambient><diffuse>0.6 0.6 0.65 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual><collision name="head_collision"><pose>0 0 0.09 0 0 0</pose><geometry><box><size>0.03 0.03 0.02</size></box></geometry></collision></link>
+    </model>
+
+  </world>
+</sdf>

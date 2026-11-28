@@ -1,0 +1,47 @@
+# 실물 팔 제어기 (실물 조종 구성, so101_real.ros2_control.xacro).
+# 관절 목표 입구(joint_target_relay.py profile real)가 두 제어기의 joint_trajectory 로 보낸다.
+controller_manager:
+  ros__parameters:
+    update_rate: 50  # [Hz] ⚠️ 가정값. 서보 버스(1 Mbps, 5개) 읽기·쓰기 주기는 드라이버 받은 뒤 정한다
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    wrench_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+arm_controller:
+  ros__parameters:
+    joints:
+      - shoulder_pan
+      - shoulder_lift
+      - elbow_flex
+      - wrist_flex
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+    allow_nonzero_velocity_at_trajectory_end: false
+    # relay 가 점 하나짜리 궤적을 50 Hz 로 계속 보낸다. 기본값(false)이면 새 궤적마다 '측정 위치'에서
+    # 보간을 다시 시작해 명령이 측정 위치에 붙고, 서보가 오차를 못 받아 중력 부하를 못 이긴다
+    # (11/10 작업대 시험: elbow 가 목표 0.195 rad 앞서도 1틱도 안 움직임). 직전 명령에서 이어 간다.
+    # 명령이 측정 위치에서 벗어나는 폭은 teleop 앞섬(0.1)·relay max_jump(0.2)가 묶는다
+    interpolate_from_desired_state: true
+
+# 5번(렌치)은 회전 모드라 속도로만 명령할 수 있다. 위치 목표는 그대로 받고 PID 로 속도를 낸다.
+# 목표가 더 오지 않으면 마지막 목표에 멈춘다 (조종 페이지 연결이 끊겨도 계속 돌지 않는다).
+wrench_controller:
+  ros__parameters:
+    joints:
+      - wrist_roll
+    command_interfaces:
+      - velocity
+    state_interfaces:
+      - position
+      - velocity
+    allow_nonzero_velocity_at_trajectory_end: false
+    gains:
+      # ⚠️ mock 확인용 임시값. 실물 이득은 드라이버·실물 확인 뒤 사람이 정한다
+      wrist_roll: {p: 5.0, i: 0.0, d: 0.0, i_clamp: 0.0, ff_velocity_scale: 1.0}

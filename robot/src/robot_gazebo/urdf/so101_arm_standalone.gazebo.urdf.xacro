@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!--
+  Gazebo용 팔 단독 모델: robot_description의 so101_arm_standalone.urdf.xacro(world 고정) + 팔 관절 제어 플러그인
+  인자 (ee)는 so101_arm_standalone.urdf.xacro와 같다.
+-->
+<robot name="so101" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find robot_description)/urdf/so101_arm_standalone.urdf.xacro" />
+  <xacro:include filename="$(find robot_gazebo)/urdf/so101_arm.gazebo.xacro" />
+
+  <xacro:so101_arm_gazebo />
+</robot>

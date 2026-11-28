@@ -1,0 +1,10 @@
+# 원격 조작 시작 (Docs/spec/teleop-protocol.md 4.1 teleopStart). 서버: mm_teleop teleop_node.py
+# 받아들이면 지금 측정한 관절 위치를 첫 목표로 잡는다. 팔은 아직 움직이지 않는다.
+# 실물(teleop_real.launch.py hardware:=real input:=joint)은 첫 세션을 받기 전에 팔 토크를 켠다.
+# 그때 범위를 조금 넘은 관절은 드라이버가 0.2 rad/s 로 끌어온다.
+# 같은 session_id 로 다시 부르면 아무것도 바꾸지 않고 받아들인다 (MQTT QoS 1 이라 두 번 올 수 있다).
+string session_id
+---
+bool accepted
+string reason  # 거부 사유: NOT_IDLE(다른 세션 진행 중), DRIVER_NOT_READY(관절 측정값이 없거나 오래됨), EMPTY_SESSION_ID,
+               # ARM_POWER_FAILED(실물: 첫 세션에 팔 토크·제어기를 켜지 못함)

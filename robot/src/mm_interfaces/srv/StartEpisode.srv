@@ -1,0 +1,11 @@
+# 시연 에피소드 기록 시작 (recorder). 에피소드 하나 = 작업 하나.
+# 기록할 토픽·출처(sim/real)·저장 위치는 recorder 파라미터가 정한다.
+string task        # 작업 이름 (예: fasten_bolt). 영문·숫자·_ 권장. LeRobot task 로도 쓴다
+string split       # train | eval. 비우면 train (학습·평가 분리, NFR-04)
+string operator_name  # 조종한 사람 (선택). operator 는 C++ 예약어
+string notes       # 자유 메모 (선택)
+---
+bool success
+string message     # 실패 사유 (이미 기록 중, 토픽 없음 등)
+string episode_id  # <UTC 시각>_<source>_<task>
+string path        # MCAP 폴더 절대 경로

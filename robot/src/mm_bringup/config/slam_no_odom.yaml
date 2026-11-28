@@ -1,0 +1,9 @@
+# 차체 오도메트리 없이 스캔 맞추기만으로 지도를 만들 때 slam.yaml 위에 겹친다 (질문 29 (다)).
+# odom → base_footprint 가 고정이라 이동 거리로는 새 스캔이 들어가지 않는다. 문턱을 0 으로 해
+# minimum_time_interval(0.5 s)마다 스캔을 맞춰 넣는다 (slam_toolbox shouldProcessScan, Karto HasMovedEnough).
+# 직전 위치에서 ±0.25 m(correlation_search_space_dimension 0.5), ±20°(coarse_search_angle_offset 0.349)
+# 안을 찾으므로, 0.5초 사이에 그보다 많이 움직이면 맞추기가 깨진다. 천천히 민다.
+slam_toolbox:
+  ros__parameters:
+    minimum_travel_distance: 0.0
+    minimum_travel_heading: 0.0

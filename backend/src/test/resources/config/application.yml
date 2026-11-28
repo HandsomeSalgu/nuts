@@ -1,0 +1,23 @@
+# 테스트에서 src/main/resources/application.yml 위에 덮어쓴다 (Spring Boot 는 classpath:/config/ 를 나중에 읽는다)
+a201:
+  # 운영 설정은 MVP 한 줄(SKT8)이다. 테스트는 볼트·비트가 여러 개인 점검·정비 흐름을 보려고 통신 규격 v0.9까지의
+  # 표(체결부 3곳, 하드웨어 아키텍처 4-3)를 쓴다. 목록은 합쳐지지 않고 통째로 바뀐다
+  bolts:
+    - { equipment-id: eq-lin-01, bolt-id: eq-lin-01-b01, bit-id: HEX3 }
+    - { equipment-id: eq-lin-01, bolt-id: eq-lin-01-b02, bit-id: SKT7 }
+    - { equipment-id: eq-lin-01, bolt-id: eq-lin-01-b03, bit-id: PH2 }
+  approval:
+    # 승인 없는 흐름을 기본으로 본다. 승인 단계를 보는 테스트만 켠다 (@TestPropertySource)
+    required: false
+  mqtt:
+    # 테스트 컨텍스트마다 다른 ID. 같은 ID 로 붙으면 서로 끊는다
+    client-id: backend-test-${random.uuid}
+  auth:
+    dev-login: true
+    # 컨텍스트마다 이 계정이 관리자로 생긴다. 테스트는 TestLogin 으로 이 계정에 로그인한다
+    initial-admin-gitlab-username: test-admin
+    # 테스트는 http 로 붙는다. Secure 쿠키는 http 로 보내지 않는다
+    cookie-secure: false
+  robot:
+    # 1초 확인이 다른 테스트의 작업을 바꾸지 않게 끈다. 로봇 테스트는 RobotTicker.tick() 을 직접 부른다
+    tick-enabled: false

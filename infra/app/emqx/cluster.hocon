@@ -1,0 +1,23 @@
+# EMQX 설정 (start.sh 가 시작할 때마다 data/configs/cluster.hocon 으로 복사한다).
+# 나머지는 EMQX 기본값을 쓴다. 세션 만료 최대값(mqtt.session_expiry_interval)은 기본 2시간이라
+# 백엔드가 요구하는 1시간 이상을 만족한다 (Docs/spec/api.md).
+
+# 계정: 내장 DB. start.sh 가 .env 로 만든 CSV 를 시작할 때마다 넣는다
+authentication = [
+  {
+    mechanism = password_based
+    backend = built_in_database
+    user_id_type = username
+    password_hash_algorithm {name = sha256, salt_position = suffix}
+    bootstrap_file = "/opt/emqx/data/a201-users.csv"
+    bootstrap_type = plain
+  }
+]
+
+# 토픽 권한: acl.conf 만 쓰고, 맞는 규칙이 없으면 거부한다
+authorization {
+  no_match = deny
+  sources = [
+    {type = file, enable = true, path = "/opt/emqx/etc/a201/acl.conf"}
+  ]
+}

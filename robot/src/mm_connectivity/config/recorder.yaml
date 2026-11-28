@@ -1,0 +1,11 @@
+# 시연 에피소드 기록기. 실물·시뮬 공용, source 만 launch 에서 바꾼다.
+recorder:
+  ros__parameters:
+    source: sim               # sim | real (episode.json 출처 표시, -82)
+    output_dir: ~/episodes    # 에피소드마다 <UTC 시각>_<source>_<task>/ 폴더
+    require_all: true         # 토픽 하나라도 발행자가 없으면 시작을 거부
+    topics:
+      - /teleop/joint_target      # action = 보낸 목표 (rad)
+      - /joint_states             # observation.state = 읽은 위치 (rad, 바퀴만 든 메시지도 섞임)
+      - /wrist/color/image_raw    # observation.images.wrist (D405 640×480 30fps RGB)
+      # 머리 카메라(-194)는 teleop_real.launch.py head_camera:=true 가 /head_camera/image_raw/compressed 를 더한다

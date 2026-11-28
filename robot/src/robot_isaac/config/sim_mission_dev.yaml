@@ -1,0 +1,13 @@
+# dev 배포 브로커 접속 (infra/README "MQTT 브로커"). sim_mission.yaml 위에 덮어쓴다.
+#   MQTT_PASSWORD=... moveit_up.sh mission:=true mission_config:=$(ros2 pkg prefix robot_isaac)/share/robot_isaac/config/sim_mission_dev.yaml
+# 백엔드가 sim-01 을 받기 전에는 실기와 같은 mm-01 계정을 쓴다. 실기와 같은 시간에 붙지 않는다
+# (같은 지시를 둘 다 실행하고, 클라이언트 ID 가 같아 서로 끊는다).
+sim_mission:
+  ros__parameters:
+    robot_id: mm-01
+    username: mm-01
+    broker_host: example.com
+    broker_port: 443
+    transport: websockets
+    ws_path: /dev/mqtt
+    tls: true

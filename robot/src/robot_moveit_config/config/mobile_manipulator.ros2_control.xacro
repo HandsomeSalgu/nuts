@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<!--
+  ros2_control 하드웨어 설명. 관절·인터페이스는 같고 하드웨어 플러그인만 바꿔 끼운다.
+    plugin: mock_components/GenericSystem (기본, 명령값을 그대로 상태값으로 돌려줌)
+            gz_ros2_control/GazeboSimSystem (Gazebo 물리, robot_gazebo/urdf/robot.ros2_control.gazebo.urdf.xacro)
+  팔·그리퍼는 위치 명령, 바퀴는 /joint_states에 나오게만 넣는다 (MoveIt은 바퀴를 계획하지 않음).
+    wheel_command:=false 면 바퀴에 명령 인터페이스를 두지 않는다 (Gazebo에서는 차동 구동 플러그인이 바퀴를 돌림).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="mobile_manipulator_ros2_control" params="name initial_positions_file plugin:=mock_components/GenericSystem wheel_command:=true">
+    <xacro:property name="initial_positions" value="${xacro.load_yaml(initial_positions_file)['initial_positions']}" />
+
+    <xacro:macro name="position_joint" params="joint">
+      <joint name="${joint}">
+        <command_interface name="position" />
+        <state_interface name="position">
+          <param name="initial_value">${initial_positions[joint]}</param>
+        </state_interface>
+        <state_interface name="velocity" />
+      </joint>
+    </xacro:macro>
+
+    <xacro:macro name="wheel_joint" params="joint">
+      <joint name="${joint}">
+        <xacro:if value="${wheel_command}">
+          <command_interface name="velocity" />
+        </xacro:if>
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+      </joint>
+    </xacro:macro>
+
+    <ros2_control name="${name}" type="system">
+      <hardware>
+        <plugin>${plugin}</plugin>
+      </hardware>
+      <xacro:position_joint joint="shoulder_pan" />
+      <xacro:position_joint joint="shoulder_lift" />
+      <xacro:position_joint joint="elbow_flex" />
+      <xacro:position_joint joint="wrist_flex" />
+      <xacro:position_joint joint="wrist_roll" />
+      <xacro:position_joint joint="gripper" />
+      <xacro:wheel_joint joint="left_wheel_joint" />
+      <xacro:wheel_joint joint="right_wheel_joint" />
+    </ros2_control>
+  </xacro:macro>
+</robot>

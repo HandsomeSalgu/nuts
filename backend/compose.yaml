@@ -1,0 +1,56 @@
+# 로컬 개발용. 운영·테스트 서버 배포 구성은 infra/ 에서 따로 관리한다.
+#   DB·브로커만:        docker compose up -d
+#   DB·브로커 + 백엔드: docker compose --profile app up -d --build
+# 값은 같은 폴더의 .env 를 읽는다 (.env.example 참고). 없으면 아래 기본값을 쓴다.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-a201}
+      POSTGRES_USER: ${DB_USERNAME:-a201}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-a201}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # 로봇–서버 MQTT 브로커 (통신 규격 7장). 5.9 부터는 BSL 이라 Apache 2.0 인 5.8 을 쓴다.
+  # 로컬은 계정 없이 붙는다. 운영 계정·ACL·버전은 인프라가 정한다.
+  emqx:
+    image: emqx/emqx:5.8.9
+    ports:
+      - "${MQTT_PORT:-1883}:1883"   # MQTT TCP (백엔드, 시험용 클라이언트)
+      - "8083:8083"                 # MQTT over WebSocket (로봇과 같은 방식)
+      - "18083:18083"               # 대시보드. 로컬 전용
+    healthcheck:
+      test: ["CMD", "emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    profiles: ["app"]
+    build: .
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-a201}
+      DB_USERNAME: ${DB_USERNAME:-a201}
+      DB_PASSWORD: ${DB_PASSWORD:-a201}
+      MQTT_URL: tcp://emqx:1883
+      MQTT_CLIENT_ID: ${MQTT_CLIENT_ID:-backend-local}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      emqx:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
